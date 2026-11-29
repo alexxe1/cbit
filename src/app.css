@@ -1,0 +1,54 @@
+/* Colors are set at runtime by the active theme (see src/lib/themes). */
+:root {
+  /* Radius follows hierarchy: the editor sheet is the roundest, controls the tightest. */
+  --radius-sheet: 12px;
+  --radius-panel: 8px;
+  --radius-control: 6px;
+  --gap: 10px;
+
+  /* Atkinson Hyperlegible: tells apart l/1/I and 0/O, and reads well on a projector. */
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", "Cascadia Code", Consolas, monospace;
+
+  --text-sm: 11.5px;
+  --text-base: 13px;
+  --text-code: 15px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--text-base);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

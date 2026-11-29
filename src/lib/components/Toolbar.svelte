@@ -1,0 +1,184 @@
+<script lang="ts">
+  import {
+    FilePlus,
+    FolderOpen,
+    Save,
+    SavePen,
+    SaveAll,
+    Undo2,
+    Redo2,
+    Play,
+    RefreshCw,
+    Square,
+    ZoomOut,
+    ZoomIn,
+  } from "@lucide/svelte";
+  import type { Component } from "svelte";
+  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { workspace } from "$lib/editor/workspace.svelte";
+
+  type IconButton = {
+    icon: Component;
+    label: string;
+    shortcut?: string;
+    action?: () => void;
+  };
+
+  const t = $derived(i18n.t.toolbar);
+
+  const fileButtons = $derived<IconButton[]>([
+    { icon: FilePlus, label: t.newFile, shortcut: "Ctrl+N", action: () => workspace.newFile() },
+    { icon: FolderOpen, label: t.open, shortcut: "Ctrl+O", action: () => workspace.openFile() },
+    { icon: Save, label: t.save, shortcut: "Ctrl+S", action: () => workspace.save() },
+    { icon: SavePen, label: t.saveAs, shortcut: "Ctrl+Shift+S", action: () => workspace.saveAs() },
+    { icon: SaveAll, label: t.saveAll, shortcut: "Ctrl+Alt+S", action: () => workspace.saveAll() },
+  ]);
+
+  const editButtons = $derived<IconButton[]>([
+    { icon: Undo2, label: t.undo, shortcut: "Ctrl+Z", action: () => workspace.undo() },
+    { icon: Redo2, label: t.redo, shortcut: "Ctrl+Y", action: () => workspace.redo() },
+  ]);
+
+  const zoomButtons = $derived<IconButton[]>([
+    { icon: ZoomOut, label: t.zoomOut, shortcut: "Ctrl+-" },
+    { icon: ZoomIn, label: t.zoomIn, shortcut: "Ctrl++" },
+  ]);
+
+  function tooltip(label: string, shortcut?: string) {
+    return shortcut ? `${label} (${shortcut})` : label;
+  }
+</script>
+
+{#snippet iconGroup(buttons: IconButton[])}
+  <div class="icons">
+    {#each buttons as button}
+      <button
+        class="icon"
+        title={tooltip(button.label, button.shortcut)}
+        aria-label={button.label}
+        onclick={button.action}
+      >
+        <button.icon size={17} strokeWidth={1.75} />
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
+<header class="toolbar">
+  {@render iconGroup(fileButtons)}
+  {@render iconGroup(editButtons)}
+
+  <div class="build" role="group" aria-label={t.build}>
+    <button class="run" title={tooltip(t.buildAndRun, "F9")}>
+      <Play size={14} strokeWidth={2.5} />
+      {t.run}
+      <kbd>F9</kbd>
+    </button>
+    <button class="segment" title={tooltip(t.build, "Ctrl+F9")}>{t.build}</button>
+    <button class="segment icon-only" title={t.rebuildAll} aria-label={t.rebuildAll}>
+      <RefreshCw size={15} strokeWidth={1.75} />
+    </button>
+    <button class="segment icon-only" title={t.stop} aria-label={t.stop}>
+      <Square size={13} strokeWidth={2} />
+    </button>
+  </div>
+
+  <span class="build-status">{i18n.t.status.notBuilt}</span>
+
+  <div class="spacer"></div>
+  {@render iconGroup(zoomButtons)}
+</header>
+
+<style>
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .icons {
+    display: flex;
+    gap: 1px;
+  }
+
+  .icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    color: var(--text-muted);
+    border-radius: var(--radius-control);
+  }
+
+  .icon:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+
+  .icon:active {
+    background: var(--active);
+  }
+
+  .build {
+    display: flex;
+    height: 30px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+  }
+
+  /* The group clips its children (overflow: hidden), so draw the focus ring inside. */
+  .build button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .run {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    font-weight: 600;
+    color: var(--on-run);
+    background: var(--run);
+  }
+
+  .run:hover {
+    filter: brightness(1.08);
+  }
+
+  .run kbd {
+    font-family: inherit;
+    font-size: var(--text-sm);
+    font-weight: 400;
+    opacity: 0.7;
+  }
+
+  .segment {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border-left: 1px solid var(--border);
+  }
+
+  .segment.icon-only {
+    width: 32px;
+    justify-content: center;
+    padding: 0;
+    color: var(--text-muted);
+  }
+
+  .segment:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+
+  .build-status {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .spacer {
+    flex: 1;
+  }
+</style>

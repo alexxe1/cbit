@@ -1,0 +1,21 @@
+import { basicSetup } from "codemirror";
+import { keymap } from "@codemirror/view";
+import { EditorState, type Extension } from "@codemirror/state";
+import { indentUnit } from "@codemirror/language";
+import { cpp } from "@codemirror/lang-cpp";
+import { cbitEditorTheme } from "./theme";
+import { tabKeymap } from "./indent";
+
+const C_LIKE = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i;
+
+export function createExtensions(fileName: string, listener: Extension): Extension[] {
+  return [
+    basicSetup,
+    keymap.of(tabKeymap),
+    C_LIKE.test(fileName) ? cpp() : [],
+    EditorState.tabSize.of(4),
+    indentUnit.of("    "),
+    cbitEditorTheme,
+    listener,
+  ];
+}
