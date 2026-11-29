@@ -9,9 +9,11 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { handleShortcut } from "$lib/shortcuts";
   import { workspace } from "$lib/editor/workspace.svelte";
+  import { build } from "$lib/build/build.svelte";
 
   onMount(() => {
     if (!isTauri()) return;
+    build.detectCompiler();
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
       if (!(await workspace.confirmQuit())) event.preventDefault();
     });

@@ -16,6 +16,8 @@
   import type { Component } from "svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
+  import { build } from "$lib/build/build.svelte";
+  import { format } from "$lib/i18n/i18n.svelte";
 
   type IconButton = {
     icon: Component;
@@ -47,6 +49,22 @@
   function tooltip(label: string, shortcut?: string) {
     return shortcut ? `${label} (${shortcut})` : label;
   }
+
+  const buildStatus = $derived.by(() => {
+    const s = i18n.t.status;
+    switch (build.status) {
+      case "building":
+        return s.building;
+      case "succeeded":
+        return format(s.built, {
+          seconds: (build.durationMs / 1000).toLocaleString(i18n.code, { maximumFractionDigits: 1 }),
+        });
+      case "failed":
+        return s.buildFailed;
+      default:
+        return s.notBuilt;
+    }
+  });
 </script>
 
 {#snippet iconGroup(buttons: IconButton[])}
@@ -69,13 +87,25 @@
   {@render iconGroup(editButtons)}
 
   <div class="build" role="group" aria-label={t.build}>
-    <button class="run" title={tooltip(t.buildAndRun, "F9")}>
+    <!-- TODO (step 6): run the program after building. -->
+    <button class="run" title={tooltip(t.buildAndRun, "F9")} onclick={() => build.buildActive()}>
       <Play size={14} strokeWidth={2.5} />
       {t.run}
       <kbd>F9</kbd>
     </button>
-    <button class="segment" title={tooltip(t.build, "Ctrl+F9")}>{t.build}</button>
-    <button class="segment icon-only" title={t.rebuildAll} aria-label={t.rebuildAll}>
+    <button
+      class="segment"
+      title={tooltip(t.build, "Ctrl+F9")}
+      onclick={() => build.buildActive()}
+    >
+      {t.build}
+    </button>
+    <button
+      class="segment icon-only"
+      title={t.rebuildAll}
+      aria-label={t.rebuildAll}
+      onclick={() => build.buildActive()}
+    >
       <RefreshCw size={15} strokeWidth={1.75} />
     </button>
     <button class="segment icon-only" title={t.stop} aria-label={t.stop}>
@@ -83,7 +113,7 @@
     </button>
   </div>
 
-  <span class="build-status">{i18n.t.status.notBuilt}</span>
+  <span class="build-status {build.status}" role="status">{buildStatus}</span>
 
   <div class="spacer"></div>
   {@render iconGroup(zoomButtons)}
@@ -176,6 +206,14 @@
   .build-status {
     color: var(--text-muted);
     font-size: var(--text-sm);
+  }
+
+  .build-status.succeeded {
+    color: var(--success);
+  }
+
+  .build-status.failed {
+    color: var(--error);
   }
 
   .spacer {

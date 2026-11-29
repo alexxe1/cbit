@@ -5,6 +5,7 @@ import { indentUnit } from "@codemirror/language";
 import { cpp } from "@codemirror/lang-cpp";
 import { cbitEditorTheme } from "./theme";
 import { tabKeymap } from "./indent";
+import { diagnosticsExtension } from "./diagnostics";
 
 const C_LIKE = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i;
 
@@ -16,6 +17,7 @@ export function createExtensions(fileName: string, listener: Extension): Extensi
     EditorState.tabSize.of(4),
     indentUnit.of("    "),
     cbitEditorTheme,
+    diagnosticsExtension,
     listener,
   ];
 }

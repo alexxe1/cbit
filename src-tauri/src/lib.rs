@@ -1,3 +1,5 @@
+mod build;
+mod diagnostics;
 mod files;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -7,7 +9,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             files::read_text_file,
-            files::write_text_file
+            files::write_text_file,
+            build::build_file,
+            build::compiler_version
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

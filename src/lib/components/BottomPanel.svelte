@@ -1,10 +1,12 @@
 <script lang="ts">
   import { i18n } from "$lib/i18n/i18n.svelte";
+  import { bottomPanel, type PanelTab } from "$lib/panel.svelte";
+  import { build } from "$lib/build/build.svelte";
+  import ProblemsList from "./ProblemsList.svelte";
+  import BuildLog from "./BuildLog.svelte";
 
-  type Tab = "problems" | "output" | "buildLog";
-  const tabs: Tab[] = ["problems", "output", "buildLog"];
-
-  let activeTab = $state<Tab>("problems");
+  const tabs: PanelTab[] = ["problems", "output", "buildLog"];
+  const problemCount = $derived(build.errorCount + build.warningCount);
 </script>
 
 <section class="panel">
@@ -12,23 +14,26 @@
     {#each tabs as tab}
       <button
         class="tab"
-        class:active={activeTab === tab}
+        class:active={bottomPanel.activeTab === tab}
         role="tab"
-        aria-selected={activeTab === tab}
-        onclick={() => (activeTab = tab)}
+        aria-selected={bottomPanel.activeTab === tab}
+        onclick={() => bottomPanel.show(tab)}
       >
         {i18n.t.panel[tab]}
+        {#if tab === "problems" && problemCount > 0}
+          <span class="count" class:has-errors={build.errorCount > 0}>{problemCount}</span>
+        {/if}
       </button>
     {/each}
   </div>
 
   <div class="content">
-    {#if activeTab === "problems"}
-      {i18n.t.panel.noProblems}
-    {:else if activeTab === "output"}
-      {i18n.t.panel.noOutput}
+    {#if bottomPanel.activeTab === "problems"}
+      <ProblemsList />
+    {:else if bottomPanel.activeTab === "output"}
+      <p class="empty">{i18n.t.panel.noOutput}</p>
     {:else}
-      {i18n.t.panel.noBuildLog}
+      <BuildLog />
     {/if}
   </div>
 </section>
@@ -52,6 +57,9 @@
   }
 
   .tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     padding: 8px 0 6px;
     color: var(--text-muted);
     border-bottom: 2px solid transparent;
@@ -66,12 +74,24 @@
     border-bottom-color: var(--text);
   }
 
+  .count {
+    color: var(--warning);
+    font-weight: 600;
+  }
+
+  .count.has-errors {
+    color: var(--error);
+  }
+
   .content {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     padding: 10px 14px;
+  }
+
+  .empty {
+    margin: 0;
     color: var(--text-muted);
-    user-select: text;
   }
 </style>

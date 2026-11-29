@@ -44,11 +44,23 @@ export const es: Translation = {
     noProblems: "Sin problemas.",
     noOutput: "Todavía no se ejecutó nada.",
     noBuildLog: "Todavía no se compiló nada.",
+    linker: "enlazador",
   },
   status: {
     notBuilt: "Sin compilar",
+    building: "Compilando…",
+    built: "Compilado en {seconds} s",
+    buildFailed: "Error de compilación",
+    compilerMissing: "No se encontró gcc",
     position: "Ln {line}, Col {column}",
     changeTheme: "Cambiar tema",
     changeLanguage: "Cambiar idioma",
+  },
+  build: {
+    notCSource: "Por ahora solo se pueden compilar archivos .c.",
+    compilerNotFound: "No se encontró gcc. Es necesario instalarlo o agregarlo al PATH.",
+    succeeded: "Compilación terminada sin errores ni avisos.",
+    succeededWithWarnings: "Compilación terminada. Avisos: {count}.",
+    failed: "La compilación falló (código de salida {code}).",
   },
 };

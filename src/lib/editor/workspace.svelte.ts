@@ -7,6 +7,7 @@ import { EditorView } from "@codemirror/view";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { cursor } from "./cursor.svelte";
 import { createExtensions } from "./extensions";
+import { setDiagnostics, type Diagnostic } from "./diagnostics";
 
 export type OpenDocument = {
   id: number;
@@ -25,6 +26,15 @@ function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
+/** Compares paths regardless of separator style (and case, for Windows drive paths). */
+export function samePath(a: string, b: string): boolean {
+  const normalize = (p: string) => {
+    const unified = p.replace(/\\/g, "/");
+    return /^[a-z]:/i.test(unified) ? unified.toLowerCase() : unified;
+  };
+  return normalize(a) === normalize(b);
+}
+
 function fileFilters() {
   return [
     { name: i18n.t.dialogs.cFiles, extensions: ["c", "h", "cpp", "hpp", "cc"] },
@@ -40,11 +50,13 @@ class Workspace {
   documents = $state<OpenDocument[]>([]);
   activeId = $state<number | null>(null);
   hasUnsaved = $derived(this.documents.some((d) => d.dirty));
+  active = $derived(this.documents.find((d) => d.id === this.activeId));
 
   private sessions = new Map<number, Session>();
   private view: EditorView | null = null;
   private nextId = 1;
   private untitledCount = 0;
+  private diagnostics: Diagnostic[] = [];
 
   private listener = EditorView.updateListener.of((update) => {
     if (update.selectionSet || update.docChanged) this.syncCursor(update.state);
@@ -73,16 +85,51 @@ class Workspace {
     if (!selected) return;
 
     for (const path of selected) {
-      const alreadyOpen = this.documents.find((d) => d.path === path);
-      if (alreadyOpen) {
-        this.activate(alreadyOpen.id);
-        continue;
-      }
-      try {
-        const contents = await invoke<string>("read_text_file", { path });
-        this.add(path, fileName(path), contents);
-      } catch (error) {
-        await showError(`${format(i18n.t.dialogs.openError, { name: fileName(path) })}\n\n${error}`);
+      await this.openPath(path);
+    }
+  }
+
+  /** Opens a file, or switches to it if it's already open. Returns false if it couldn't be read. */
+  async openPath(path: string): Promise<boolean> {
+    const alreadyOpen = this.findByPath(path);
+    if (alreadyOpen) {
+      this.activate(alreadyOpen.id);
+      return true;
+    }
+    try {
+      const contents = await invoke<string>("read_text_file", { path });
+      this.add(path, fileName(path), contents);
+      return true;
+    } catch (error) {
+      await showError(`${format(i18n.t.dialogs.openError, { name: fileName(path) })}\n\n${error}`);
+      return false;
+    }
+  }
+
+  /** Opens the file if needed and moves the cursor to line:column (1-based). */
+  async goTo(path: string, line: number, column: number) {
+    if (!(await this.openPath(path)) || !this.view || line < 1) return;
+
+    const doc = this.view.state.doc;
+    const target = doc.line(Math.min(line, doc.lines));
+    const pos = Math.min(target.from + Math.max(column - 1, 0), target.to);
+    this.view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: "center" }),
+    });
+  }
+
+  /** Shows the latest build's diagnostics in every open file. */
+  showDiagnostics(diagnostics: Diagnostic[]) {
+    this.diagnostics = diagnostics;
+    this.storeActiveState();
+    for (const doc of this.documents) {
+      const effects = setDiagnostics.of(this.diagnosticsFor(doc.path));
+      if (doc.id === this.activeId && this.view) {
+        this.view.dispatch({ effects });
+      } else {
+        const session = this.sessions.get(doc.id);
+        if (session) session.state = session.state.update({ effects }).state;
       }
     }
   }
@@ -179,7 +226,7 @@ class Workspace {
     const state = EditorState.create({
       doc: contents,
       extensions: createExtensions(name, this.listener),
-    });
+    }).update({ effects: setDiagnostics.of(this.diagnosticsFor(path)) }).state;
     const id = this.nextId++;
     this.sessions.set(id, { state, saved: state.doc });
     this.documents.push({ id, path, name, dirty: false });
@@ -221,6 +268,14 @@ class Workspace {
     const line = state.doc.lineAt(head);
     cursor.line = line.number;
     cursor.column = head - line.from + 1;
+  }
+
+  private diagnosticsFor(path: string | null): Diagnostic[] {
+    return path ? this.diagnostics.filter((d) => samePath(d.file, path)) : [];
+  }
+
+  private findByPath(path: string): OpenDocument | undefined {
+    return this.documents.find((d) => d.path !== null && samePath(d.path, path));
   }
 
   private find(id: number): OpenDocument | undefined {

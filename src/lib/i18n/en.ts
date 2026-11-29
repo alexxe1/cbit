@@ -44,12 +44,24 @@ export const en = {
     noProblems: "No problems.",
     noOutput: "Nothing has run yet.",
     noBuildLog: "Nothing has been built yet.",
+    linker: "linker",
   },
   status: {
     notBuilt: "Not built yet",
+    building: "Building…",
+    built: "Built in {seconds} s",
+    buildFailed: "Build failed",
+    compilerMissing: "gcc not found",
     position: "Ln {line}, Col {column}",
     changeTheme: "Change theme",
     changeLanguage: "Change language",
+  },
+  build: {
+    notCSource: "Only .c files can be built for now. Open a .c file and try again.",
+    compilerNotFound: "gcc wasn't found. Install it, or add it to your PATH, and try again.",
+    succeeded: "Build finished with no errors or warnings.",
+    succeededWithWarnings: "Build finished. Warnings: {count}.",
+    failed: "Build failed (exit code {code}).",
   },
 };
 

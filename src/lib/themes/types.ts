@@ -12,6 +12,11 @@ export const UI_KEYS = [
   "run", // the one filled button in the app
   "on-run",
   "focus",
+  // Build results: diagnostics, build log and status
+  "error",
+  "warning",
+  "info",
+  "success",
   "yellow",
   "green",
   "blue",

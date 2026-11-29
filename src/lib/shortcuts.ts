@@ -1,28 +1,36 @@
 import { workspace } from "$lib/editor/workspace.svelte";
+import { build } from "$lib/build/build.svelte";
 
 type Shortcut = {
   key: string;
+  ctrl?: boolean;
   shift?: boolean;
   alt?: boolean;
   run: () => void;
 };
 
 const shortcuts: Shortcut[] = [
-  { key: "n", run: () => workspace.newFile() },
-  { key: "o", run: () => workspace.openFile() },
-  { key: "s", run: () => workspace.save() },
-  { key: "s", shift: true, run: () => workspace.saveAs() },
-  { key: "s", alt: true, run: () => workspace.saveAll() },
-  { key: "w", run: () => workspace.close() },
+  { key: "n", ctrl: true, run: () => workspace.newFile() },
+  { key: "o", ctrl: true, run: () => workspace.openFile() },
+  { key: "s", ctrl: true, run: () => workspace.save() },
+  { key: "s", ctrl: true, shift: true, run: () => workspace.saveAs() },
+  { key: "s", ctrl: true, alt: true, run: () => workspace.saveAll() },
+  { key: "w", ctrl: true, run: () => workspace.close() },
+  // TODO (step 6): F9 should also run the program.
+  { key: "f9", run: () => build.buildActive() },
+  { key: "f9", ctrl: true, run: () => build.buildActive() },
 ];
 
-/** Global Ctrl (Cmd on macOS) shortcuts. Editing shortcuts like Ctrl+Z are handled by CodeMirror. */
+/** App-wide shortcuts. Ctrl also matches Cmd on macOS. Editing keys like Ctrl+Z belong to CodeMirror. */
 export function handleShortcut(event: KeyboardEvent) {
-  if (!(event.ctrlKey || event.metaKey)) return;
-
   const key = event.key.toLowerCase();
+  const ctrl = event.ctrlKey || event.metaKey;
   const shortcut = shortcuts.find(
-    (s) => s.key === key && !!s.shift === event.shiftKey && !!s.alt === event.altKey,
+    (s) =>
+      s.key === key &&
+      !!s.ctrl === ctrl &&
+      !!s.shift === event.shiftKey &&
+      !!s.alt === event.altKey,
   );
   if (!shortcut) return;
 

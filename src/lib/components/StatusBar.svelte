@@ -3,6 +3,7 @@
   import { themes } from "$lib/themes/themes.svelte";
   import { cursor } from "$lib/editor/cursor.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
+  import { build } from "$lib/build/build.svelte";
 
   function next<T>(list: T[], current: T): T {
     return list[(list.indexOf(current) + 1) % list.length];
@@ -22,7 +23,11 @@
 </script>
 
 <footer class="status">
-  <span>gcc</span>
+  {#if build.compilerVersion === null}
+    <span class="missing">{i18n.t.status.compilerMissing}</span>
+  {:else}
+    <span>gcc {build.compilerVersion ?? ""}</span>
+  {/if}
   <div class="right">
     {#if workspace.activeId !== null}
       <span>{format(i18n.t.status.position, { line: cursor.line, column: cursor.column })}</span>
@@ -44,6 +49,10 @@
     padding: 0 4px;
     color: var(--text-muted);
     font-size: var(--text-sm);
+  }
+
+  .missing {
+    color: var(--error);
   }
 
   .right {
