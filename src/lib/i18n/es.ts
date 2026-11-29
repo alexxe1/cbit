@@ -39,10 +39,8 @@ export const es: Translation = {
   },
   panel: {
     problems: "Problemas",
-    output: "Salida",
     buildLog: "Log de compilación",
     noProblems: "Sin problemas.",
-    noOutput: "Todavía no se ejecutó nada.",
     noBuildLog: "Todavía no se compiló nada.",
     linker: "enlazador",
   },
@@ -62,5 +60,12 @@ export const es: Translation = {
     succeeded: "Compilación terminada sin errores ni avisos.",
     succeededWithWarnings: "Compilación terminada. Avisos: {count}.",
     failed: "La compilación falló (código de salida {code}).",
+  },
+  run: {
+    finished: "El proceso devolvió {code} ({hex})   tiempo de ejecución: {time} s",
+    pressEnter: "Presione Enter para cerrar esta ventana.",
+    failed: "No se pudo ejecutar {name}.",
+    noTerminal: "No se encontró una aplicación de terminal. Es necesario instalar una (por ejemplo, xterm).",
+    unsupported: "Todavía no se pueden ejecutar programas en este sistema.",
   },
 };

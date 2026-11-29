@@ -39,10 +39,8 @@ export const en = {
   },
   panel: {
     problems: "Problems",
-    output: "Output",
     buildLog: "Build log",
     noProblems: "No problems.",
-    noOutput: "Nothing has run yet.",
     noBuildLog: "Nothing has been built yet.",
     linker: "linker",
   },
@@ -62,6 +60,13 @@ export const en = {
     succeeded: "Build finished with no errors or warnings.",
     succeededWithWarnings: "Build finished. Warnings: {count}.",
     failed: "Build failed (exit code {code}).",
+  },
+  run: {
+    finished: "Process returned {code} ({hex})   execution time: {time} s",
+    pressEnter: "Press Enter to close this window.",
+    failed: "Couldn't run {name}.",
+    noTerminal: "No terminal app was found. Install one (for example, xterm) and try again.",
+    unsupported: "Running programs isn't supported on this system yet.",
   },
 };
 

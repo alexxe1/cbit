@@ -5,7 +5,7 @@
   import ProblemsList from "./ProblemsList.svelte";
   import BuildLog from "./BuildLog.svelte";
 
-  const tabs: PanelTab[] = ["problems", "output", "buildLog"];
+  const tabs: PanelTab[] = ["problems", "buildLog"];
   const problemCount = $derived(build.errorCount + build.warningCount);
 </script>
 
@@ -30,8 +30,6 @@
   <div class="content">
     {#if bottomPanel.activeTab === "problems"}
       <ProblemsList />
-    {:else if bottomPanel.activeTab === "output"}
-      <p class="empty">{i18n.t.panel.noOutput}</p>
     {:else}
       <BuildLog />
     {/if}
@@ -88,10 +86,5 @@
     min-height: 0;
     overflow-y: auto;
     padding: 10px 14px;
-  }
-
-  .empty {
-    margin: 0;
-    color: var(--text-muted);
   }
 </style>

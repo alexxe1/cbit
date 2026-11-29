@@ -87,8 +87,7 @@
   {@render iconGroup(editButtons)}
 
   <div class="build" role="group" aria-label={t.build}>
-    <!-- TODO (step 6): run the program after building. -->
-    <button class="run" title={tooltip(t.buildAndRun, "F9")} onclick={() => build.buildActive()}>
+    <button class="run" title={tooltip(t.buildAndRun, "F9")} onclick={() => build.runActive()}>
       <Play size={14} strokeWidth={2.5} />
       {t.run}
       <kbd>F9</kbd>

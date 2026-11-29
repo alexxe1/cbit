@@ -16,8 +16,7 @@ const shortcuts: Shortcut[] = [
   { key: "s", ctrl: true, shift: true, run: () => workspace.saveAs() },
   { key: "s", ctrl: true, alt: true, run: () => workspace.saveAll() },
   { key: "w", ctrl: true, run: () => workspace.close() },
-  // TODO (step 6): F9 should also run the program.
-  { key: "f9", run: () => build.buildActive() },
+  { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
 ];
 

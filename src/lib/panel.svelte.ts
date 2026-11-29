@@ -1,4 +1,4 @@
-export type PanelTab = "problems" | "output" | "buildLog";
+export type PanelTab = "problems" | "buildLog";
 
 class BottomPanel {
   activeTab = $state<PanelTab>("problems");

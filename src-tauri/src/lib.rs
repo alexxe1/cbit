@@ -1,6 +1,7 @@
 mod build;
 mod diagnostics;
 mod files;
+pub mod runner;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -11,7 +12,8 @@ pub fn run() {
             files::read_text_file,
             files::write_text_file,
             build::build_file,
-            build::compiler_version
+            build::compiler_version,
+            runner::run_program
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

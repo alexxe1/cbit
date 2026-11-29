@@ -2,5 +2,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some(cbit_lib::runner::RUN_FLAG) {
+        std::process::exit(cbit_lib::runner::run(&args[2..]));
+    }
     cbit_lib::run()
 }

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { message } from "@tauri-apps/plugin-dialog";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { workspace } from "$lib/editor/workspace.svelte";
 import type { Diagnostic } from "$lib/editor/diagnostics";
@@ -36,6 +37,26 @@ class Build {
 
   async detectCompiler() {
     this.compilerVersion = await invoke<string | null>("compiler_version");
+  }
+
+  /** Builds the active file and, if that works, runs it in its own terminal window. */
+  async runActive() {
+    const result = await this.buildActive();
+    if (!result) return;
+
+    const t = i18n.t.run;
+    const name = result.executable.split(/[\\/]/).pop() ?? result.executable;
+    try {
+      await invoke("run_program", {
+        executable: result.executable,
+        finished: t.finished,
+        pressEnter: t.pressEnter,
+      });
+    } catch (error) {
+      const reason =
+        error === "no-terminal" ? t.noTerminal : error === "unsupported" ? t.unsupported : String(error);
+      await message(`${format(t.failed, { name })}\n\n${reason}`, { kind: "error", title: "cbit" });
+    }
   }
 
   /** Saves and compiles the active file. Returns the result if it built, otherwise null. */
