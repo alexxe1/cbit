@@ -179,7 +179,36 @@ fn new_terminal(command_line: &[String]) -> Result<Command, String> {
     Ok(command)
 }
 
-#[cfg(not(any(target_os = "linux", windows)))]
+/// Terminal.app runs `.command` files in a new window; `open` needs no extra permissions,
+/// unlike scripting Terminal with AppleScript.
+#[cfg(target_os = "macos")]
+fn new_terminal(command_line: &[String]) -> Result<Command, String> {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static RUNS: AtomicU32 = AtomicU32::new(0);
+
+    let script = std::env::temp_dir().join(format!(
+        "cbit-run-{}-{}.command",
+        std::process::id(),
+        RUNS.fetch_add(1, Ordering::Relaxed)
+    ));
+    let quoted: Vec<String> = command_line.iter().map(|arg| shell_quote(arg)).collect();
+    std::fs::write(&script, format!("#!/bin/sh\nclear\nexec {}\n", quoted.join(" ")))
+        .map_err(|e| e.to_string())?;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+
+    let mut command = Command::new("open");
+    command.args(["-a", "Terminal"]).arg(script);
+    Ok(command)
+}
+
+/// 'it'\''s' : safe inside a POSIX shell script whatever the argument contains.
+#[cfg(any(target_os = "macos", test))]
+fn shell_quote(arg: &str) -> String {
+    format!("'{}'", arg.replace('\'', "'\\''"))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn new_terminal(_command_line: &[String]) -> Result<Command, String> {
     Err("unsupported".into())
 }
@@ -258,6 +287,14 @@ mod tests {
         child.wait().unwrap();
         assert!(!is_program_running(program_path));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn shell_quoting_survives_quotes_and_spaces() {
+        assert_eq!(shell_quote("Práctica 2/tp1"), "'Práctica 2/tp1'");
+        assert_eq!(shell_quote("it's"), "'it'\\''s'");
+        let output = Command::new("sh").arg("-c").arg(format!("printf %s {}", shell_quote("a 'b' $HOME"))).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "a 'b' $HOME");
     }
 
     #[cfg(target_os = "linux")]

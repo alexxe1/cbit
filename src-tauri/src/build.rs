@@ -119,18 +119,39 @@ pub async fn build_file(path: String) -> Result<BuildResult, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// "gcc (Ubuntu 13.3.0-6ubuntu2) 13.3.0" -> "13.3.0". None if gcc isn't installed.
+/// "gcc (Ubuntu 13.3.0-6ubuntu2) 13.3.0" -> "gcc 13.3.0". On macOS `gcc` is Apple's clang:
+/// "Apple clang version 17.0.0 (clang-1700.0.13.5)" -> "clang 17.0.0".
+fn compiler_name(first_line: &str) -> Option<String> {
+    let words: Vec<&str> = first_line.split_whitespace().collect();
+    match words.iter().position(|word| *word == "version") {
+        Some(i) if first_line.contains("clang") => words.get(i + 1).map(|v| format!("clang {v}")),
+        _ => words.last().map(|v| format!("gcc {v}")),
+    }
+}
+
+/// None if there's no compiler (on macOS, also when the command line tools aren't installed).
 #[tauri::command]
 pub fn compiler_version() -> Option<String> {
     let output = Command::new(COMPILER).arg("--version").output().ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let first_line = text.lines().next()?;
-    first_line.split_whitespace().last().map(str::to_string)
+    if !output.status.success() {
+        return None;
+    }
+    compiler_name(String::from_utf8_lossy(&output.stdout).lines().next()?)
 }
 
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    #[test]
+    fn compiler_names_for_gcc_and_apple_clang() {
+        assert_eq!(compiler_name("gcc (Ubuntu 13.3.0-6ubuntu2) 13.3.0").unwrap(), "gcc 13.3.0");
+        assert_eq!(compiler_name("gcc.exe (GCC) 16.2.0").unwrap(), "gcc 16.2.0");
+        assert_eq!(
+            compiler_name("Apple clang version 17.0.0 (clang-1700.0.13.5)").unwrap(),
+            "clang 17.0.0"
+        );
+    }
     use std::fs;
 
     pub fn temp_dir(name: &str) -> PathBuf {

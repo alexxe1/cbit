@@ -35,7 +35,7 @@
     {#if build.compilerVersion === null}
       <span class="missing">{i18n.t.status.compilerMissing}</span>
     {:else}
-      <span>gcc {build.compilerVersion ?? ""}</span>
+      <span>{build.compilerVersion ?? ""}</span>
     {/if}
     {#if clangd}
       <span class:warning={clangd.warning} title={clangd.hint}>{clangd.text}</span>

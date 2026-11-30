@@ -40,10 +40,23 @@ impl Drop for Server {
 #[derive(Default)]
 pub struct LspState(Mutex<Option<Server>>);
 
+/// Where macOS keeps clangd: apps opened from the Finder get a PATH without these.
+#[cfg(target_os = "macos")]
+const EXTRA_DIRS: &[&str] = &[
+    "/Library/Developer/CommandLineTools/usr/bin",
+    "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+    "/opt/homebrew/opt/llvm/bin",
+    "/usr/local/opt/llvm/bin",
+];
+#[cfg(not(target_os = "macos"))]
+const EXTRA_DIRS: &[&str] = &[];
+
 /// clangd from PATH; distros sometimes only ship a versioned name.
 fn find_clangd() -> Option<PathBuf> {
     let names = std::iter::once("clangd".to_string()).chain((14..=22).rev().map(|v| format!("clangd-{v}")));
-    let dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH")?).collect();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> =
+        std::env::split_paths(&path).chain(EXTRA_DIRS.iter().map(PathBuf::from)).collect();
     names.into_iter().find_map(|name| {
         let file = if cfg!(windows) { format!("{name}.exe") } else { name };
         dirs.iter().map(|dir| dir.join(&file)).find(|path| path.is_file())
