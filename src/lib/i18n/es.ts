@@ -151,5 +151,7 @@ export const es: Translation = {
     failed: "No se pudo ejecutar {name}.",
     noTerminal: "No se encontró una aplicación de terminal. Es necesario instalar una (por ejemplo, xterm).",
     unsupported: "Todavía no se pueden ejecutar programas en este sistema.",
+    stillRunning: "{name} todavía se está ejecutando. ¿Cerrarlo para compilar la versión nueva?",
+    closeAndBuild: "Cerrar y compilar",
   },
 };

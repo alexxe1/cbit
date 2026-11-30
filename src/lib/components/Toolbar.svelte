@@ -113,7 +113,7 @@
     >
       <RefreshCw size={15} strokeWidth={1.75} />
     </button>
-    <button class="segment icon-only" title={t.stop} aria-label={t.stop}>
+    <button class="segment icon-only" title={t.stop} aria-label={t.stop} onclick={() => build.stop()}>
       <Square size={13} strokeWidth={2} />
     </button>
   </div>

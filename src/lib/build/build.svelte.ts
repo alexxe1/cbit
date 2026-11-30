@@ -38,6 +38,8 @@ class Build {
 
   /** undefined while unknown, null if gcc isn't installed. */
   compilerVersion = $state<string | null | undefined>(undefined);
+  /** The program from the last build: what Stop closes and what a rebuild would overwrite. */
+  private executable: string | null = null;
 
   async detectCompiler() {
     this.compilerVersion = await invoke<string | null>("compiler_version");
@@ -63,6 +65,36 @@ class Build {
     }
   }
 
+  /** Closes the program from the last build if it's still running. */
+  async stop() {
+    if (this.executable) await invoke("stop_program", { executable: this.executable });
+  }
+
+  /**
+   * A program that's still running can't be overwritten on Windows, so the build would fail.
+   * Asks to close it first. Returns false if the user cancels.
+   */
+  private async closeRunningProgram(): Promise<boolean> {
+    if (!this.executable || !(await invoke<boolean>("is_program_running", { executable: this.executable }))) {
+      return true;
+    }
+    const t = i18n.t.run;
+    const name = this.executable.split(/[\\/]/).pop() ?? this.executable;
+    const answer = await message(format(t.stillRunning, { name }), {
+      title: "cbit",
+      kind: "warning",
+      buttons: { ok: t.closeAndBuild, cancel: i18n.t.dialogs.cancel },
+    });
+    if (answer !== t.closeAndBuild) return false;
+    await this.stop();
+    // The system needs a moment to release the file after the process ends.
+    for (let i = 0; i < 10; i++) {
+      if (!(await invoke<boolean>("is_program_running", { executable: this.executable }))) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return true;
+  }
+
   /**
    * Builds the open project, or the active file when there's no project.
    * Returns the result if it built, otherwise null.
@@ -80,6 +112,7 @@ class Build {
     }
     if ((doc.dirty || doc.path === null) && !(await workspace.save(doc.id))) return null;
     if (doc.path === null) return null;
+    if (!(await this.closeRunningProgram())) return null;
 
     this.status = "building";
     try {
@@ -95,6 +128,7 @@ class Build {
 
   private async buildProject(file: string, root: string): Promise<BuildResult | null> {
     if (!(await workspace.saveAll((path) => project.contains(path)))) return null;
+    if (!(await this.closeRunningProgram())) return null;
 
     this.status = "building";
     try {
@@ -117,6 +151,7 @@ class Build {
   /** `dir` (ending in a separator) is cut from paths: "main.c" instead of "/home/ana/tp1/main.c". */
   private show(result: BuildResult, dir: string) {
     const t = i18n.t.build;
+    this.executable = result.executable;
     const shorten = (text: string) => (dir ? text.replaceAll(dir, "") : text);
 
     this.status = result.success ? "succeeded" : "failed";

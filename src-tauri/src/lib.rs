@@ -22,6 +22,8 @@ pub fn run() {
             build::build_file,
             build::compiler_version,
             runner::run_program,
+            runner::is_program_running,
+            runner::stop_program,
             project::create_project,
             project::open_project,
             project::list_project_files,

@@ -8,6 +8,7 @@ use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const RUN_FLAG: &str = "--cbit-run";
 
@@ -52,6 +53,39 @@ pub fn run(args: &[String]) -> i32 {
     let _ = io::stdout().flush();
     let _ = io::stdin().lock().read_line(&mut String::new());
     0
+}
+
+/// Processes running `executable`. The program runs inside a terminal cbit doesn't control,
+/// so it's found by its executable file instead of by a handle from when it was started.
+fn find_running(executable: &Path) -> Option<(System, Vec<Pid>)> {
+    let target = executable.canonicalize().ok()?;
+    let mut system = System::new().ok()?;
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+    );
+    let pids = system
+        .processes()
+        .iter()
+        .filter(|(_, process)| process.exe() == Some(target.as_path()))
+        .map(|(pid, _)| *pid)
+        .collect();
+    Some((system, pids))
+}
+
+#[tauri::command]
+pub fn is_program_running(executable: String) -> bool {
+    find_running(Path::new(&executable)).is_some_and(|(_, pids)| !pids.is_empty())
+}
+
+/// Stops every running copy of the program. Returns how many were stopped.
+#[tauri::command]
+pub fn stop_program(executable: String) -> usize {
+    let Some((system, pids)) = find_running(Path::new(&executable)) else { return 0 };
+    pids.iter()
+        .filter(|pid| system.process(**pid).is_some_and(|process| process.kill()))
+        .count()
 }
 
 /// Opens a new terminal window that runs `program` through the runner.
@@ -156,6 +190,26 @@ mod tests {
     fn negative_exit_codes_show_as_unsigned_hex() {
         let text = finished_message("{hex}", -1, 0.0);
         assert_eq!(text, "0xFFFFFFFF");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn finds_and_stops_a_running_program() {
+        // A copy of `sleep` stands in for a student's program.
+        let dir = std::env::temp_dir().join(format!("cbit-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("tp1");
+        std::fs::copy(find_in_path("sleep").unwrap(), &program).unwrap();
+        let program_path = program.to_string_lossy().into_owned();
+
+        let mut child = Command::new(&program).arg("30").spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(is_program_running(program_path.clone()));
+
+        assert_eq!(stop_program(program_path.clone()), 1);
+        child.wait().unwrap();
+        assert!(!is_program_running(program_path));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[cfg(target_os = "linux")]

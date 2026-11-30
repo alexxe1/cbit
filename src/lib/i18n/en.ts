@@ -151,6 +151,8 @@ export const en = {
     failed: "Couldn't run {name}.",
     noTerminal: "No terminal app was found. Install one (for example, xterm) and try again.",
     unsupported: "Running programs isn't supported on this system yet.",
+    stillRunning: "{name} is still running. Close it to build the new version?",
+    closeAndBuild: "Close and build",
   },
 };
 
