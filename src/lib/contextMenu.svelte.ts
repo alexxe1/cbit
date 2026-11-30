@@ -1,4 +1,6 @@
-export type MenuItem = { label: string; run: () => void; danger?: boolean } | "separator";
+export type MenuItem =
+  | { label: string; run: () => void; shortcut?: string; danger?: boolean }
+  | "separator";
 
 class ContextMenu {
   items = $state.raw<MenuItem[]>([]);

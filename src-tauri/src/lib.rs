@@ -17,6 +17,7 @@ pub fn run() {
             files::create_text_file,
             files::create_directory,
             files::move_path,
+            files::copy_path,
             files::rename_path,
             files::delete_to_trash,
             build::build_file,

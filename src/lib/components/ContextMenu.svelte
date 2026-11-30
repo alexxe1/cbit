@@ -52,7 +52,10 @@
       {#if item === "separator"}
         <div class="separator" role="separator"></div>
       {:else}
-        <button role="menuitem" class:danger={item.danger} onclick={() => run(item)}>{item.label}</button>
+        <button role="menuitem" class:danger={item.danger} onclick={() => run(item)}>
+          {item.label}
+          {#if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
+        </button>
       {/if}
     {/each}
   </div>
@@ -73,6 +76,9 @@
   }
 
   button {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
     padding: 6px 10px;
     text-align: left;
     border-radius: var(--radius-control);
@@ -82,6 +88,12 @@
   button:focus-visible {
     background: var(--hover);
     outline: none;
+  }
+
+  kbd {
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: var(--text-sm);
   }
 
   .danger {

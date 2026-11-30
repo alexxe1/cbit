@@ -43,8 +43,12 @@
       { label: t.newFile, run: () => project.startCreating("file") },
       { label: t.newFolder, run: () => project.startCreating("folder") },
       "separator",
-      { label: t.rename, run: () => (project.renaming = entry.path) },
-      { label: t.delete, run: () => project.remove(entry.path), danger: true },
+      { label: t.cut, shortcut: "Ctrl+X", run: () => project.cut(entry.path) },
+      { label: t.copy, shortcut: "Ctrl+C", run: () => project.copy(entry.path) },
+      ...(project.clipboard ? [{ label: t.paste, shortcut: "Ctrl+V", run: () => project.paste() }] : []),
+      "separator",
+      { label: t.rename, shortcut: "F2", run: () => (project.renaming = entry.path) },
+      { label: t.delete, shortcut: t.deleteKey, run: () => project.remove(entry.path), danger: true },
     ]);
   }
 </script>
@@ -83,6 +87,9 @@
           class:selected={isSelected(entry)}
           class:drop-target={entry.isDir && treeDrag.target === entry.path}
           class:drag-source={treeDrag.active && treeDrag.source?.path === entry.path}
+          class:cut={project.clipboard?.mode === "cut" && project.clipboard.path === entry.path}
+          data-path={entry.path}
+          data-dir={entry.isDir}
           style:padding-left="{entry.isDir ? PADDING + depth * INDENT : fileIndent}px"
           title={entry.path}
           data-drop={entry.isDir ? entry.path : dir}
@@ -157,7 +164,8 @@
     border-color: var(--focus);
   }
 
-  .row.drag-source {
+  .row.drag-source,
+  .row.cut {
     opacity: 0.45;
   }
 

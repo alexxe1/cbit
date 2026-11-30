@@ -35,6 +35,8 @@ class ProjectState {
   /** What the inline input in the tree is doing, if it's showing. */
   creating = $state<"file" | "folder" | null>(null);
   renaming = $state<string | null>(null);
+  /** Cut or copied in the tree, waiting to be pasted. */
+  clipboard = $state.raw<{ path: string; mode: "cut" | "copy" } | null>(null);
 
   /** New files and folders go in the selected folder, next to the selected file, or in the root. */
   targetDir = $derived.by(() => {
@@ -171,6 +173,35 @@ class ProjectState {
     await this.refresh();
   }
 
+  cut(path: string) {
+    this.clipboard = { path, mode: "cut" };
+  }
+
+  copy(path: string) {
+    this.clipboard = { path, mode: "copy" };
+  }
+
+  /** Pastes into the target folder: moves what was cut, duplicates what was copied. */
+  async paste() {
+    const item = this.clipboard;
+    if (!item) return;
+    const dir = this.targetDir;
+
+    if (item.mode === "cut") {
+      this.clipboard = null;
+      await this.moveInto(item.path, dir);
+      return;
+    }
+    try {
+      const newPath = await invoke<string>("copy_path", { path: item.path, intoDir: dir });
+      if (this.current && !samePath(dir, this.current.root)) this.expanded.add(dir);
+      this.select(newPath, this.find(item.path)?.isDir ?? false);
+    } catch (error) {
+      await showError(format(i18n.t.dialogs.copyError, { name: baseName(item.path) }), error);
+    }
+    await this.refresh();
+  }
+
   /** False for no-op moves (same folder) and impossible ones (a folder into itself). */
   canMoveInto(path: string, dir: string): boolean {
     return !samePath(parentDir(path), dir) && !isWithin(dir, path);
@@ -195,6 +226,15 @@ class ProjectState {
     workspace.forget(path);
     if (this.selected && isWithin(this.selected.path, path)) this.selected = null;
     await this.refresh();
+  }
+
+  find(path: string, entries = this.tree): Entry | undefined {
+    for (const entry of entries) {
+      if (samePath(entry.path, path)) return entry;
+      const inside = entry.isDir ? this.find(path, entry.children) : undefined;
+      if (inside) return inside;
+    }
+    return undefined;
   }
 
   contains(path: string): boolean {

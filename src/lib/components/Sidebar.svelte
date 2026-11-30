@@ -27,7 +27,26 @@
     contextMenu.show(event, [
       { label: t.newFile, run: () => project.startCreating("file") },
       { label: t.newFolder, run: () => project.startCreating("folder") },
+      ...(project.clipboard ? [{ label: t.paste, shortcut: "Ctrl+V", run: () => project.paste() }] : []),
     ]);
+  }
+
+  /** File-manager keys, only while the focus is on a row of the tree (so the editor keeps Ctrl+C). */
+  function onTreeKeydown(event: KeyboardEvent) {
+    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-path]");
+    if (!row || project.renaming || project.creating) return;
+    const path = row.dataset.path!;
+    project.select(path, row.dataset.dir === "true");
+
+    const ctrl = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (ctrl && key === "x") project.cut(path);
+    else if (ctrl && key === "c") project.copy(path);
+    else if (ctrl && key === "v") project.paste();
+    else if (!ctrl && key === "f2") project.renaming = path;
+    else if (!ctrl && key === "delete") project.remove(path);
+    else return;
+    event.preventDefault();
   }
 </script>
 
@@ -56,6 +75,7 @@
       role="presentation"
       data-drop={project.current.root}
       onclick={onTreeClick}
+      onkeydown={onTreeKeydown}
       oncontextmenu={openRootMenu}
     >
       <FileTree entries={project.tree} dir={project.current.root} />

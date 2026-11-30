@@ -166,6 +166,51 @@ pub fn rename_path(path: String, new_name: String) -> Result<String, String> {
     move_to(from, &from.with_file_name(new_name.trim()))
 }
 
+fn copy_recursive(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        fs::create_dir(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            copy_recursive(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        fs::copy(from, to).map(|_| ())
+    }
+}
+
+/// "main.c" -> "main copy.c", then "main copy 2.c"... for the first name that's free in `dir`.
+fn free_copy_name(dir: &Path, name: &Path) -> std::path::PathBuf {
+    let stem = name.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
+    let extension = name.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    (1..)
+        .map(|n| match n {
+            1 => format!("{stem} copy{extension}"),
+            n => format!("{stem} copy {n}{extension}"),
+        })
+        .map(|candidate| dir.join(candidate))
+        .find(|candidate| !candidate.exists())
+        .expect("an unused name always exists")
+}
+
+/// Copies a file or folder into `into_dir`, picking a new name if one is taken.
+/// Returns the new path.
+#[tauri::command]
+pub fn copy_path(path: String, into_dir: String) -> Result<String, String> {
+    let from = Path::new(&path);
+    let name = Path::new(from.file_name().ok_or("invalid-path")?);
+    let dir = Path::new(&into_dir);
+    if dir.starts_with(from) {
+        return Err("into-itself".into());
+    }
+    let mut to = dir.join(name);
+    if to.exists() {
+        to = free_copy_name(dir, name);
+    }
+    copy_recursive(from, &to).map_err(|e| e.to_string())?;
+    Ok(to.to_string_lossy().into_owned())
+}
+
 /// Sends a file or folder to the system trash, so a mistake can be undone.
 #[tauri::command]
 pub fn delete_to_trash(path: String) -> Result<(), String> {
@@ -243,6 +288,25 @@ mod tests {
             rename_path(renamed, "a/b.c".into()).unwrap_err(),
             "invalid-name"
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn copies_get_a_free_name() {
+        let dir = PathBuf::from(temp_path("copies"));
+        fs::create_dir_all(dir.join("lib")).unwrap();
+        fs::write(dir.join("main.c"), "x").unwrap();
+        fs::write(dir.join("lib/lista.h"), "h").unwrap();
+        let path = |p: &str| dir.join(p).to_string_lossy().into_owned();
+
+        assert_eq!(PathBuf::from(copy_path(path("main.c"), path("")).unwrap()), dir.join("main copy.c"));
+        assert_eq!(PathBuf::from(copy_path(path("main.c"), path("")).unwrap()), dir.join("main copy 2.c"));
+
+        let copied = PathBuf::from(copy_path(path("lib"), path("")).unwrap());
+        assert_eq!(copied, dir.join("lib copy"));
+        assert_eq!(fs::read_to_string(copied.join("lista.h")).unwrap(), "h");
+
+        assert_eq!(copy_path(path("lib"), path("lib")).unwrap_err(), "into-itself");
         fs::remove_dir_all(dir).unwrap();
     }
 
