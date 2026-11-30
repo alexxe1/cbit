@@ -44,9 +44,10 @@ pub fn bundled_gcc() -> Option<&'static Path> {
 }
 
 /// The compiler as compile_commands.json names it. clangd runs it (--query-driver) to learn
-/// where its headers are, so the bundled one needs its full path.
+/// where its headers are, so the bundled one needs its full path. Forward slashes, so it
+/// matches the --query-driver glob exactly; Windows accepts them.
 pub fn gcc_for_clangd() -> String {
-    bundled_gcc().map_or("gcc".into(), |gcc| gcc.to_string_lossy().into_owned())
+    bundled_gcc().map_or("gcc".into(), |gcc| gcc.to_string_lossy().replace('\\', "/"))
 }
 
 /// gcc's system include folders, from the list `gcc -v` prints while preprocessing.

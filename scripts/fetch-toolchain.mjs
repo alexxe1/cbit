@@ -7,7 +7,7 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const W64DEVKIT = "2.11.0";
@@ -38,6 +38,45 @@ const DOWNLOADS = {
     },
   ],
 };
+
+// Parts of w64devkit cbit doesn't use (CMake, Fortran, Vim, 32-bit libraries in the 64-bit kit,
+// manuals...), about half its size. `*` matches any one name. GCC, G++, GDB and Make stay.
+const W64DEVKIT_UNUSED = [
+  "lib32",
+  "lib/gcc/*/*/32",
+  "lib/gcc/*/*/finclude",
+  "lib/gcc/*/*/libgfortran*",
+  "libexec/gcc/*/*/f951.exe",
+  "share/cmake-*",
+  "share/man",
+  "share/nsis",
+  "share/vim",
+  "bin/*cmake*",
+  "bin/cpack.exe",
+  "bin/ctest.exe",
+  "bin/cmcldeps.exe",
+  "bin/ccache*",
+  "bin/ctags.exe",
+  "bin/ninja.exe",
+  "bin/quilt.exe",
+  "bin/makensis.exe",
+  "bin/*gfortran*",
+  "bin/*vim*",
+];
+
+// The existing paths that match a pattern like "lib/gcc/*/*/32".
+function expand(dir, pattern) {
+  const [first, ...rest] = pattern.split("/");
+  if (!first.includes("*")) {
+    const path = join(dir, first);
+    if (!existsSync(path)) return [];
+    return rest.length ? expand(path, rest.join("/")) : [path];
+  }
+  const regex = new RegExp(`^${first.replace(/[.+]/g, "\\$&").replaceAll("*", ".*")}$`);
+  return readdirSync(dir)
+    .filter((name) => regex.test(name))
+    .flatMap((name) => (rest.length ? expand(join(dir, name), rest.join("/")) : [join(dir, name)]));
+}
 
 const arch = process.argv[2];
 if (!DOWNLOADS[arch]) {
@@ -89,5 +128,10 @@ for (const item of DOWNLOADS[arch]) {
   // The w64devkit .7z.exe is a self-extracting 7z archive; 7-Zip opens it like any other.
   execFileSync(unpacker, ["x", archive, `-o${target}`, "-y"], { stdio: "ignore" });
   if (item.folder !== item.name) renameSync(join(target, item.folder), join(target, item.name));
+  if (item.name === "w64devkit") {
+    for (const path of W64DEVKIT_UNUSED.flatMap((pattern) => expand(join(target, item.name), pattern))) {
+      rmSync(path, { recursive: true });
+    }
+  }
   console.log(`Unpacked ${item.name} into ${join(target, item.name)}`);
 }
