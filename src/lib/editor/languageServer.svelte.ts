@@ -141,6 +141,8 @@ class TabsWorkspace extends Workspace {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
 /** clangd is restarted when it exits on its own, but not more than this in a few minutes. */
 const MAX_RESTARTS = 3;
 const RESTART_WINDOW_MS = 5 * 60_000;
@@ -235,6 +237,9 @@ class LanguageServer {
     this.stop();
     const client = new LSPClient({
       workspace: (c) => new TabsWorkspace(c, host),
+      // The default 3 s isn't enough for clangd's first start on a slow lab PC (or with an
+      // antivirus scanning it); timing out left the editor without clangd until a restart.
+      timeout: REQUEST_TIMEOUT_MS,
       // Files clangd has no compile command for (headers, new files, single files) default to
       // C++; in a C project that drags C++'s standard library into completion.
       initializationOptions: { fallbackFlags: [...(/\.[ch]$/i.test(path) ? ["-xc"] : []), ...this.fallbackFlags] },

@@ -174,11 +174,14 @@ class Workspace {
 
   /** clangd was restarted: connect every open file to the new one. */
   reattachLanguageServer() {
-    for (const doc of this.documents) {
-      if (!doc.path) continue;
-      const extension = languageServer.extensionFor(doc.path, doc.name);
-      this.applyToDocument(doc.id, { effects: languageServerSlot.reconfigure(extension) });
-    }
+    for (const doc of this.documents) this.connectLanguageServer(doc);
+  }
+
+  /** clangd knows files by path, so a new file joins once saved, and a moved one rejoins. */
+  private connectLanguageServer(doc: OpenDocument, oldPath: string | null = null) {
+    if (oldPath) languageServer.release(oldPath);
+    const extension = doc.path ? languageServer.extensionFor(doc.path, doc.name) : [];
+    this.applyToDocument(doc.id, { effects: languageServerSlot.reconfigure(extension) });
   }
 
   /** Applies a change from outside the editor (e.g. clangd) to an open file. */
@@ -226,8 +229,10 @@ class Workspace {
   renamePaths(oldPath: string, newPath: string) {
     for (const doc of this.documents) {
       if (!doc.path || !isWithinPath(doc.path, oldPath)) continue;
+      const previous = doc.path;
       doc.path = newPath + doc.path.slice(oldPath.length);
       doc.name = fileName(doc.path);
+      this.connectLanguageServer(doc, previous);
     }
   }
 
@@ -363,9 +368,11 @@ class Workspace {
     }
 
     this.sessions.get(doc.id)!.saved = state.doc;
+    const previous = doc.path;
     doc.path = path;
     doc.name = fileName(path);
     doc.dirty = false;
+    if (previous === null || !samePath(previous, path)) this.connectLanguageServer(doc, previous);
     if (/\.cbit$/i.test(path)) languageServer.projectFileSaved(path);
     return true;
   }
