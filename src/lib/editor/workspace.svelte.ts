@@ -6,7 +6,7 @@ import { EditorState, type Text, type TransactionSpec } from "@codemirror/state"
 import { EditorView } from "@codemirror/view";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { cursor } from "./cursor.svelte";
-import { createExtensions } from "./extensions";
+import { createExtensions, languageServerSlot } from "./extensions";
 import { setDiagnostics, type Diagnostic } from "./diagnostics";
 import { languageServer } from "./languageServer.svelte";
 
@@ -170,6 +170,15 @@ class Workspace {
 
   isDirty(path: string): boolean {
     return this.findByPath(path)?.dirty ?? false;
+  }
+
+  /** clangd was restarted: connect every open file to the new one. */
+  reattachLanguageServer() {
+    for (const doc of this.documents) {
+      if (!doc.path) continue;
+      const extension = languageServer.extensionFor(doc.path, doc.name);
+      this.applyToDocument(doc.id, { effects: languageServerSlot.reconfigure(extension) });
+    }
   }
 
   /** Applies a change from outside the editor (e.g. clangd) to an open file. */

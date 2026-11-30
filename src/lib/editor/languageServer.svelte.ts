@@ -64,6 +64,8 @@ export type LspHost = {
   /** Opens a document in a tab, e.g. to jump to a definition in another file. */
   display(uri: string): Promise<EditorView | null>;
   showDiagnostics(path: string, diagnostics: Diagnostic[]): void;
+  /** clangd was restarted: the open files have to be connected to the new one. */
+  reattach(): void;
   /** The project folder a file belongs to (its own folder for single files). */
   rootFor(path: string): string;
   /** Writes compile_commands.json for that root, if it's a project; returns its folder. */
@@ -139,6 +141,10 @@ class TabsWorkspace extends Workspace {
   }
 }
 
+/** clangd is restarted when it exits on its own, but not more than this in a few minutes. */
+const MAX_RESTARTS = 3;
+const RESTART_WINDOW_MS = 5 * 60_000;
+
 const SEVERITIES: Record<number, Severity> = { 1: "error", 2: "warning" };
 
 type LspDiagnostic = {
@@ -155,7 +161,7 @@ const HIDDEN_CODES = new Set(["unused-includes", "missing-includes"]);
 class LanguageServer {
   /**
    * "unavailable" when clangd isn't installed: everything else keeps working without it.
-   * "stopped" when it exited on its own; the next file opened starts a new one.
+   * "stopped" when it kept exiting on its own and cbit gave up restarting it.
    */
   status = $state<"unknown" | "unavailable" | "off" | "starting" | "ready" | "stopped">("unknown");
   private client: LSPClient | null = null;
@@ -164,6 +170,8 @@ class LanguageServer {
   private unlisten: UnlistenFn[] = [];
   /** Where the bundled compiler's headers are (Windows installer); empty elsewhere. */
   private fallbackFlags: string[] = [];
+  /** When clangd was restarted after exiting on its own, to give up if it keeps crashing. */
+  private restarts: number[] = [];
 
   setHost(host: LspHost) {
     this.host = host;
@@ -275,7 +283,13 @@ class LanguageServer {
         await listen("lsp://exit", () => {
           if (this.client !== client) return;
           this.stop();
-          this.status = "stopped";
+          this.restarts = this.restarts.filter((time) => Date.now() - time < RESTART_WINDOW_MS);
+          if (this.restarts.length >= MAX_RESTARTS) {
+            this.status = "stopped";
+            return;
+          }
+          this.restarts.push(Date.now());
+          this.host?.reattach();
         }),
       );
       await invoke("lsp_start", { root, compileCommandsDir: compileCommands });

@@ -106,7 +106,7 @@ export const es: Translation = {
     clangdMissing: "No se encontró clangd",
     clangdMissingHint: "Sin clangd no hay autocompletado ni errores mientras escribes. Instálalo para tenerlos.",
     clangdStopped: "clangd se detuvo",
-    clangdStoppedHint: "Cierra y vuelve a abrir tus archivos para reiniciarlo.",
+    clangdStoppedHint: "Se detuvo varias veces. Vuelve a abrir el proyecto para intentarlo de nuevo.",
     position: "Ln {line}, Col {column}",
   },
   build: {
@@ -135,7 +135,6 @@ export const es: Translation = {
     atkinsonHint: "Distingue l 1 I y 0 O",
     ligatures: "Ligaduras",
     ligaturesHint: "Dibuja algunos pares de símbolos como uno solo, como != como ≠. Igual se tipean los dos caracteres.",
-    ligaturesUnsupported: "Solo JetBrains Mono las tiene; esta fuente muestra los símbolos tal como se escriben.",
     systemFont: "Monoespaciada del sistema",
     size: "Tamaño",
     sizeValue: "{size} px",
@@ -181,7 +180,7 @@ export const es: Translation = {
   },
   run: {
     finished: "El proceso devolvió {code} ({hex})   tiempo de ejecución: {time} s",
-    pressEnter: "Presione Enter para cerrar esta ventana.",
+    pressAnyKey: "Presione cualquier tecla para cerrar esta ventana.",
     failed: "No se pudo ejecutar {name}.",
     noTerminal: "No se encontró una aplicación de terminal. Es necesario instalar una (por ejemplo, xterm).",
     unsupported: "Todavía no se pueden ejecutar programas en este sistema.",

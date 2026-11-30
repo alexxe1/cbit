@@ -106,7 +106,7 @@ export const en = {
     clangdMissing: "clangd not found",
     clangdMissingHint: "Without clangd there's no completion or errors as you type. Install it to get them.",
     clangdStopped: "clangd stopped",
-    clangdStoppedHint: "Close and reopen your files to restart it.",
+    clangdStoppedHint: "It stopped several times. Reopen the project to try again.",
     position: "Ln {line}, Col {column}",
   },
   build: {
@@ -135,7 +135,6 @@ export const en = {
     atkinsonHint: "Tells apart l 1 I and 0 O",
     ligatures: "Ligatures",
     ligaturesHint: "Draws some symbol pairs as one, like != as ≠. You still type both characters.",
-    ligaturesUnsupported: "Only JetBrains Mono has them; this font shows symbols as typed.",
     systemFont: "System monospace",
     size: "Size",
     sizeValue: "{size} px",
@@ -181,7 +180,7 @@ export const en = {
   },
   run: {
     finished: "Process returned {code} ({hex})   execution time: {time} s",
-    pressEnter: "Press Enter to close this window.",
+    pressAnyKey: "Press any key to close this window.",
     failed: "Couldn't run {name}.",
     noTerminal: "No terminal app was found. Install one (for example, xterm) and try again.",
     unsupported: "Running programs isn't supported on this system yet.",

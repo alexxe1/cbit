@@ -29,6 +29,7 @@
     applyUpdate: (uri, update) => workspace.applyToFile(uriToPath(uri), update),
     display: async (uri) => ((await workspace.openPath(uriToPath(uri))) ? workspace.viewOf(uriToPath(uri)) : null),
     showDiagnostics: (path, diagnostics) => workspace.showLiveDiagnostics(path, diagnostics),
+    reattach: () => workspace.reattachLanguageServer(),
     rootFor: (path) => (project.current && project.contains(path) ? project.current.root : parentDir(path)),
     compileCommandsFor: async (root) =>
       project.current && samePath(root, project.current.root)
