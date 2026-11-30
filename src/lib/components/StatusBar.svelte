@@ -5,6 +5,13 @@
   import { build } from "$lib/build/build.svelte";
   import { languageServer } from "$lib/editor/languageServer.svelte";
 
+  const language = $derived.by(() => {
+    const name = workspace.active?.name ?? "";
+    if (/\.[ch]$/i.test(name)) return "C";
+    if (/\.cbit$/i.test(name)) return "TOML";
+    return null;
+  });
+
   const clangd = $derived.by(() => {
     const t = i18n.t.status;
     switch (languageServer.status) {
@@ -37,7 +44,7 @@
   <div class="group">
     {#if workspace.activeId !== null}
       <span>{format(i18n.t.status.position, { line: cursor.line, column: cursor.column })}</span>
-      <span>C</span>
+      {#if language}<span>{language}</span>{/if}
       <span>{ENCODING_NAMES[workspace.active?.encoding ?? "utf-8"] ?? workspace.active?.encoding}</span>
       <span>{workspace.active?.crlf ? "CRLF" : "LF"}</span>
     {/if}

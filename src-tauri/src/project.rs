@@ -25,6 +25,8 @@ struct BuildSettings {
     flags: Vec<String>,
     #[serde(default)]
     libs: Vec<String>,
+    #[serde(default)]
+    include_dirs: Vec<String>,
 }
 
 impl Default for BuildSettings {
@@ -32,6 +34,7 @@ impl Default for BuildSettings {
         Self {
             flags: build::default_flags(),
             libs: vec!["m".into()],
+            include_dirs: Vec::new(),
         }
     }
 }
@@ -72,6 +75,8 @@ name = \"{name}\"
 flags = [\"-Wall\", \"-g\"]
 # Libraries to link: \"m\" is the math library (math.h)
 libs = [\"m\"]
+# Extra folders searched by #include \"...\", relative to this file, e.g. [\"app\", \"lib\"]
+include_dirs = []
 "
     )
 }
@@ -222,6 +227,15 @@ fn is_up_to_date(root: &Path, object: &Path, dep_file: &Path) -> bool {
         .all(|dep| modified(&root.join(dep)).is_some_and(|changed| changed <= built))
 }
 
+/// gcc's options for every source file: the include folders, then the project's flags.
+/// "-I." lets `#include "lista.h"` work from any subfolder.
+fn compile_flags(build: &BuildSettings) -> Vec<String> {
+    let mut flags = vec!["-I.".to_string()];
+    flags.extend(build.include_dirs.iter().map(|dir| format!("-I{dir}")));
+    flags.extend(build.flags.iter().cloned());
+    flags
+}
+
 /// Compiles each .c file to bin/obj/*.o (only the ones that changed, unless `clean`), then links.
 fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
     let started = Instant::now();
@@ -231,8 +245,7 @@ fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
         return Err("no-sources".into());
     }
 
-    let mut flags = vec!["-I.".to_string()]; // #include "lista.h" works from any subfolder
-    flags.extend(project.build.flags);
+    let mut flags = compile_flags(&project.build);
     flags.push("-fdiagnostics-color=never".into());
     let libs: Vec<String> = project.build.libs.iter().map(|lib| format!("-l{lib}")).collect();
 
@@ -293,21 +306,28 @@ fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
     Ok(BuildResult::from_runs(runs, earlier_output, &root, executable, started))
 }
 
-/// Writes bin/compile_commands.json so clangd analyses each file with the project's flags.
-/// Returns the folder it's in, for clangd's --compile-commands-dir.
-fn write_compile_commands(file: &Path) -> Result<PathBuf, String> {
-    let (project, root) = load(file)?;
-    let mut arguments = vec!["gcc".to_string(), "-I.".into()];
-    arguments.extend(project.build.flags);
-
-    let entries: Vec<serde_json::Value> = source_files(&root)
+/// How gcc compiles each source file: (path relative to the root, arguments).
+fn compile_command_list(project: &ProjectFile, root: &Path) -> Vec<(String, Vec<String>)> {
+    let mut arguments = vec!["gcc".to_string()];
+    arguments.extend(compile_flags(&project.build));
+    source_files(root)
         .iter()
         .map(|source| {
             let source = source.to_string_lossy().into_owned();
             let mut args = arguments.clone();
             args.extend(["-c".into(), source.clone()]);
-            serde_json::json!({ "directory": root, "file": source, "arguments": args })
+            (source, args)
         })
+        .collect()
+}
+
+/// Writes bin/compile_commands.json so clangd analyses each file with the project's flags.
+/// Returns the folder it's in, for clangd's --compile-commands-dir.
+fn write_compile_commands(file: &Path) -> Result<PathBuf, String> {
+    let (project, root) = load(file)?;
+    let entries: Vec<serde_json::Value> = compile_command_list(&project, &root)
+        .into_iter()
+        .map(|(source, args)| serde_json::json!({ "directory": root, "file": source, "arguments": args }))
         .collect();
 
     let dir = root.join(OUTPUT_DIR);
@@ -320,6 +340,24 @@ fn write_compile_commands(file: &Path) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn compile_commands(file: String) -> Result<String, String> {
     write_compile_commands(Path::new(&file)).map(|dir| dir.to_string_lossy().into_owned())
+}
+
+/// After the .cbit changes: the new commands in the shape of clangd's `compilationDatabaseChanges`
+/// setting, which re-checks open files at once (clangd only notices a changed
+/// compile_commands.json on the next edit, seconds later).
+#[tauri::command]
+pub fn compilation_database_changes(file: String) -> Result<serde_json::Value, String> {
+    let file = Path::new(&file);
+    write_compile_commands(file)?;
+    let (project, root) = load(file)?;
+    let changes: serde_json::Map<String, serde_json::Value> = compile_command_list(&project, &root)
+        .into_iter()
+        .map(|(source, args)| {
+            let path = root.join(&source).to_string_lossy().into_owned();
+            (path, serde_json::json!({ "workingDirectory": root, "compilationCommand": args }))
+        })
+        .collect();
+    Ok(serde_json::Value::Object(changes))
 }
 
 #[tauri::command]
@@ -470,6 +508,31 @@ mod tests {
         assert!(after_header.command.lines().last().unwrap().contains("-o bin/tp1"));
 
         assert_eq!(compiled(&compile(file, true).unwrap()), 3); // rebuild everything
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn include_dirs_let_headers_be_included_by_name() {
+        if !has_gcc() {
+            return;
+        }
+        let parent = temp_dir("include-dirs");
+        let project = create(&parent, "tp1").unwrap();
+        let root = PathBuf::from(&project.root);
+        let file = Path::new(&project.file);
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::write(root.join("app/app.h"), "int doble(int x);\n").unwrap();
+        fs::write(root.join("app/app.c"), "#include \"app.h\"\nint doble(int x) { return 2 * x; }\n").unwrap();
+        fs::write(root.join("main.c"), "#include \"app.h\"\nint main(void) { return doble(0); }\n").unwrap();
+
+        assert!(!compile(file, false).unwrap().success); // main.c can't find app.h
+
+        let settings = fs::read_to_string(file).unwrap().replace("include_dirs = []", "include_dirs = [\"app\"]");
+        fs::write(file, settings).unwrap();
+        assert!(compile(file, false).unwrap().success);
+
+        let dir = write_compile_commands(file).unwrap();
+        assert!(fs::read_to_string(dir.join("compile_commands.json")).unwrap().contains("\"-Iapp\""));
         fs::remove_dir_all(parent).unwrap();
     }
 

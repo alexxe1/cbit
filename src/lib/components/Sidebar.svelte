@@ -24,6 +24,7 @@
       { label: t.openProject, run: () => project.openDialog(true) },
       { label: t.newProject, run: () => newDialog.show("project") },
       "separator",
+      { label: t.editProjectFile, run: () => workspace.openPath(project.current!.file) },
       { label: t.closeProject, run: () => project.close() },
     ]);
   }

@@ -31,6 +31,7 @@ export const es: Translation = {
     removeRecent: "Quitar {name} de los proyectos recientes",
     projectMenu: "Opciones del proyecto",
     closeProject: "Cerrar proyecto",
+    editProjectFile: "Editar archivo del proyecto (.cbit)",
     newProject: "Nuevo proyecto",
     openProject: "Abrir proyecto",
     newFile: "Nuevo archivo",

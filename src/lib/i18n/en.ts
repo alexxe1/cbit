@@ -31,6 +31,7 @@ export const en = {
     removeRecent: "Remove {name} from recent projects",
     projectMenu: "Project options",
     closeProject: "Close project",
+    editProjectFile: "Edit project file (.cbit)",
     newProject: "New project",
     openProject: "Open project",
     newFile: "New file",

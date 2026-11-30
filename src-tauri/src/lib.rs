@@ -33,6 +33,7 @@ pub fn run() {
             project::list_project_files,
             project::build_project,
             project::compile_commands,
+            project::compilation_database_changes,
             extensions::user_extensions,
             lsp::lsp_start,
             lsp::lsp_send,

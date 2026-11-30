@@ -342,6 +342,7 @@ class Workspace {
     doc.path = path;
     doc.name = fileName(path);
     doc.dirty = false;
+    if (/\.cbit$/i.test(path)) languageServer.projectFileSaved(path);
     return true;
   }
 

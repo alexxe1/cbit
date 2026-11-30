@@ -183,6 +183,18 @@ class LanguageServer {
     return client ? client.plugin(pathToUri(path), /\.[ch]$/i.test(name) ? "c" : "cpp") : [];
   }
 
+  /** The project's .cbit was saved: its include folders or flags may have changed. */
+  async projectFileSaved(file: string) {
+    const client = this.client;
+    if (!client || this.status !== "ready" || this.host?.rootFor(file) !== this.root) return;
+    try {
+      const changes = await invoke("compilation_database_changes", { file });
+      client.notification("workspace/didChangeConfiguration", { settings: { compilationDatabaseChanges: changes } });
+    } catch (error) {
+      console.warn("Couldn't update clangd's compile commands:", error);
+    }
+  }
+
   /** The tab with this file was closed. */
   release(path: string) {
     (this.client?.workspace as TabsWorkspace | undefined)?.release(pathToUri(path));
