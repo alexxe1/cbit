@@ -1,0 +1,168 @@
+<script lang="ts">
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
+  import { preferences, type PreferencesSection } from "$lib/settings/preferences.svelte";
+  import { joinPath } from "$lib/project/project.svelte";
+  import LanguageChoice from "./settings/LanguageChoice.svelte";
+  import ThemeChoice from "./settings/ThemeChoice.svelte";
+  import FontChoice from "./settings/FontChoice.svelte";
+  import ErrorDisplayChoice from "./settings/ErrorDisplayChoice.svelte";
+
+  let dialog: HTMLDialogElement;
+  const t = $derived(i18n.t.preferences);
+  const sections = $derived<{ id: PreferencesSection; label: string }[]>([
+    { id: "appearance", label: t.appearance },
+    { id: "editor", label: t.editor },
+    { id: "errors", label: t.errors },
+  ]);
+
+  $effect(() => {
+    if (preferences.open && !dialog.open) dialog.showModal();
+    else if (!preferences.open && dialog.open) dialog.close();
+  });
+
+  function openFolder() {
+    if (settings.configFolder) revealItemInDir(joinPath(settings.configFolder, "themes"));
+  }
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="preferences-title" onclose={() => preferences.close()}>
+  <nav aria-labelledby="preferences-title">
+    <h2 id="preferences-title">{t.title}</h2>
+    {#each sections as section (section.id)}
+      <button
+        class:on={preferences.section === section.id}
+        aria-current={preferences.section === section.id ? "page" : undefined}
+        onclick={() => (preferences.section = section.id)}
+      >
+        {section.label}
+      </button>
+    {/each}
+  </nav>
+
+  <div class="body">
+    <div class="content">
+      {#if preferences.section === "appearance"}
+        <h3>{t.theme}</h3>
+        <ThemeChoice />
+        <h3>{t.language}</h3>
+        <LanguageChoice />
+        {#if settings.configFolder}
+          <h3>{t.extensions}</h3>
+          <p class="hint">{t.extensionsHint}</p>
+          <button class="secondary" onclick={openFolder}>{t.openFolder}</button>
+        {/if}
+      {:else if preferences.section === "editor"}
+        <FontChoice />
+      {:else}
+        <h3>{t.errorDisplay}</h3>
+        <ErrorDisplayChoice />
+      {/if}
+    </div>
+    <footer>
+      <button class="secondary" onclick={() => preferences.close()}>{t.close}</button>
+    </footer>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    display: none;
+    width: min(720px, calc(100vw - 32px));
+    height: min(560px, calc(100vh - 32px));
+    padding: 0;
+    overscroll-behavior: contain;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sheet);
+  }
+
+  dialog[open] {
+    display: flex;
+  }
+
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 170px;
+    flex-shrink: 0;
+    padding: 18px 10px;
+    border-right: 1px solid var(--border);
+  }
+
+  h2 {
+    margin: 0 10px 12px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  nav button {
+    padding: 7px 10px;
+    color: var(--text-muted);
+    text-align: left;
+    border-radius: var(--radius-control);
+  }
+
+  nav button:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+
+  nav button.on {
+    color: var(--text);
+    background: var(--active);
+  }
+
+  .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .content {
+    flex: 1;
+    min-height: 0;
+    padding: 18px 22px;
+    overflow-y: auto;
+  }
+
+  h3 {
+    margin: 18px 0 8px;
+    font-size: inherit;
+    font-weight: 600;
+  }
+
+  h3:first-child {
+    margin-top: 0;
+  }
+
+  .hint {
+    margin: 0 0 10px;
+    color: var(--text-muted);
+  }
+
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 22px;
+    border-top: 1px solid var(--border);
+  }
+
+  .secondary {
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+  }
+
+  .secondary:hover {
+    background: var(--hover);
+  }
+</style>

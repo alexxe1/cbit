@@ -58,6 +58,8 @@ class Workspace {
   activeId = $state<number | null>(null);
   hasUnsaved = $derived(this.documents.some((d) => d.dirty));
   active = $derived(this.documents.find((d) => d.id === this.activeId));
+  /** Goes up on every edit, so other parts of the app can react to typing. */
+  revision = $state(0);
 
   private sessions = new Map<number, Session>();
   private view: EditorView | null = null;
@@ -68,6 +70,7 @@ class Workspace {
   private listener = EditorView.updateListener.of((update) => {
     if (update.selectionSet || update.docChanged) this.syncCursor(update.state);
     if (!update.docChanged || this.activeId === null) return;
+    this.revision++;
 
     const doc = this.find(this.activeId);
     const session = this.sessions.get(this.activeId);

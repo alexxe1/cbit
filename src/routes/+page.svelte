@@ -6,6 +6,8 @@
   import StatusBar from "$lib/components/StatusBar.svelte";
   import NewDialog from "$lib/components/NewDialog.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import WelcomeDialog from "$lib/components/WelcomeDialog.svelte";
+  import PreferencesDialog from "$lib/components/PreferencesDialog.svelte";
   import { onMount } from "svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -26,7 +28,7 @@
   /** User themes and languages first, so the saved choice can point at one of them. */
   async function start() {
     try {
-      await loadUserExtensions();
+      settings.configFolder = await loadUserExtensions();
     } catch (error) {
       console.warn("Couldn't load user themes and languages:", error);
     }
@@ -59,6 +61,8 @@
 
 <NewDialog />
 <ContextMenu />
+<WelcomeDialog />
+<PreferencesDialog />
 
 <style>
   .app {

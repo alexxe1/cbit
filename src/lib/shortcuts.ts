@@ -3,6 +3,7 @@ import { build } from "$lib/build/build.svelte";
 import { project } from "$lib/project/project.svelte";
 import { newDialog } from "$lib/project/newDialog.svelte";
 import { settings } from "$lib/settings/settings.svelte";
+import { preferences } from "$lib/settings/preferences.svelte";
 
 type Shortcut = {
   key: string;
@@ -27,6 +28,7 @@ const shortcuts: Shortcut[] = [
   { key: "+", ctrl: true, shift: true, run: () => settings.zoom(1) },
   { key: "-", ctrl: true, run: () => settings.zoom(-1) },
   { key: "0", ctrl: true, run: () => settings.resetZoom() },
+  { key: ",", ctrl: true, run: () => preferences.show() },
   { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
 ];

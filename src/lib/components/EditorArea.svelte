@@ -5,6 +5,7 @@
   import { project } from "$lib/project/project.svelte";
   import { newDialog } from "$lib/project/newDialog.svelte";
   import CodeEditor from "./CodeEditor.svelte";
+  import ErrorPopup from "./ErrorPopup.svelte";
 
   function closeOnMiddleClick(event: MouseEvent, id: number) {
     if (event.button === 1) workspace.close(id);
@@ -91,6 +92,7 @@
     <div class="editor" class:hidden={workspace.activeId === null}>
       <CodeEditor />
     </div>
+    <ErrorPopup />
 
     {#if workspace.activeId === null}
       <div class="empty">
@@ -203,6 +205,7 @@
   }
 
   .sheet {
+    position: relative;
     flex: 1;
     min-height: 0;
     display: flex;

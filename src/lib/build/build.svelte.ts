@@ -5,6 +5,7 @@ import { workspace } from "$lib/editor/workspace.svelte";
 import type { Diagnostic } from "$lib/editor/diagnostics";
 import { bottomPanel } from "$lib/panel.svelte";
 import { joinPath, project } from "$lib/project/project.svelte";
+import { settings } from "$lib/settings/settings.svelte";
 
 type BuildResult = {
   success: boolean;
@@ -30,6 +31,8 @@ class Build {
   output = $state("");
   summary = $state<Summary | null>(null);
   diagnostics = $state.raw<Diagnostic[]>([]);
+  /** The "popup" error display: a summary card after a build with problems. */
+  popupOpen = $state(false);
   errorCount = $derived(this.diagnostics.filter((d) => d.severity === "error").length);
   warningCount = $derived(this.diagnostics.filter((d) => d.severity === "warning").length);
 
@@ -134,6 +137,7 @@ class Build {
     // Problems are what matter when there are any; otherwise confirm the clean build.
     const hasProblems = result.diagnostics.some((d) => d.severity !== "note");
     bottomPanel.show(hasProblems ? "problems" : "buildLog");
+    this.popupOpen = hasProblems && settings.values.errorDisplay === "popup";
   }
 
   /** For errors that happen before gcc runs (no compiler, wrong file type...). */

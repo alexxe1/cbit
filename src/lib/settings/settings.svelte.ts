@@ -6,10 +6,19 @@ import { themes } from "$lib/themes/themes.svelte";
 /** How compiler errors are shown in the editor. */
 export type ErrorDisplay = "inline" | "panel" | "popup";
 
+export type CodeFont = "atkinson" | "jetbrains" | "system";
+
+export const CODE_FONTS: Record<CodeFont, string> = {
+  atkinson: '"Atkinson Hyperlegible Mono", monospace',
+  jetbrains: '"JetBrains Mono", monospace',
+  system: 'ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace',
+};
+
 export type Settings = {
   theme: string;
   language: string;
   fontSize: number;
+  codeFont: CodeFont;
   errorDisplay: ErrorDisplay;
   /** The .cbit file that was open when cbit closed. */
   lastProject: string | null;
@@ -23,20 +32,32 @@ const DEFAULTS: Settings = {
   theme: "chalkboard",
   language: "en",
   fontSize: FONT_SIZE.default,
+  codeFont: "atkinson",
   errorDisplay: "inline",
   lastProject: null,
   onboarded: false,
 };
 
-/** Keeps a stored value only if it has the same type as the default (the file is user-editable). */
-function sameType<T>(value: unknown, fallback: T): T {
-  return typeof value === typeof fallback || (fallback === null && typeof value === "string")
-    ? (value as T)
-    : fallback;
+const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
+  codeFont: Object.keys(CODE_FONTS),
+  errorDisplay: ["inline", "panel", "popup"],
+};
+
+/** Keeps a stored value only if it's valid for that setting (the file is user-editable). */
+function validated<K extends keyof Settings>(key: K, value: unknown): Settings[K] {
+  const fallback = DEFAULTS[key];
+  const sameType = typeof value === typeof fallback || (fallback === null && typeof value === "string");
+  const choices = CHOICES[key];
+  if (!sameType || (choices && !choices.includes(value as string))) return fallback;
+  return value as Settings[K];
 }
 
 class SettingsState {
   values = $state<Settings>({ ...DEFAULTS });
+  /** True once the saved settings are applied (the first-run wizard waits for it). */
+  loaded = $state(false);
+  /** Where user themes and translations live; null outside the app. */
+  configFolder = $state<string | null>(null);
   private store: Store | null = null;
 
   /** Loads the saved settings (only inside the app; the browser keeps the defaults). */
@@ -45,10 +66,11 @@ class SettingsState {
       this.store = await load("settings.json", { autoSave: 300, defaults: {} });
       for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
         const saved = await this.store.get(key);
-        if (saved !== undefined) (this.values as Record<string, unknown>)[key] = sameType(saved, DEFAULTS[key]);
+        if (saved !== undefined) (this.values as Record<string, unknown>)[key] = validated(key, saved);
       }
     }
     this.apply();
+    this.loaded = true;
   }
 
   async set<K extends keyof Settings>(key: K, value: Settings[K]) {
@@ -67,11 +89,12 @@ class SettingsState {
   }
 
   private apply() {
-    const { theme, language, fontSize, errorDisplay } = this.values;
+    const { theme, language, fontSize, codeFont, errorDisplay } = this.values;
     themes.setTheme(theme);
     i18n.setLanguage(language);
     const root = document.documentElement;
     root.style.setProperty("--text-code", `${fontSize}px`);
+    root.style.setProperty("--font-mono", CODE_FONTS[codeFont] ?? CODE_FONTS.atkinson);
     root.dataset.errorDisplay = errorDisplay;
   }
 }
