@@ -103,6 +103,7 @@ export const en = {
     notCSource: "Only .c files can be built for now. Open a .c file and try again.",
     compilerNotFound: "gcc wasn't found. Install it, or add it to your PATH, and try again.",
     succeeded: "Build finished with no errors or warnings.",
+    upToDate: "Everything is up to date: nothing needed building.",
     succeededWithWarnings: "Build finished. Warnings: {count}.",
     failed: "Build failed (exit code {code}).",
     noSources: "The project has no .c files to build.",

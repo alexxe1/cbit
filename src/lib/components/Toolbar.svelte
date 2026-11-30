@@ -109,7 +109,7 @@
       class="segment icon-only"
       title={t.rebuildAll}
       aria-label={t.rebuildAll}
-      onclick={() => build.buildActive()}
+      onclick={() => build.buildActive({ clean: true })}
     >
       <RefreshCw size={15} strokeWidth={1.75} />
     </button>

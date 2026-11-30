@@ -103,6 +103,7 @@ export const es: Translation = {
     notCSource: "Por ahora solo se pueden compilar archivos .c.",
     compilerNotFound: "No se encontró gcc. Es necesario instalarlo o agregarlo al PATH.",
     succeeded: "Compilación terminada sin errores ni avisos.",
+    upToDate: "Todo está al día: no hacía falta compilar nada.",
     succeededWithWarnings: "Compilación terminada. Avisos: {count}.",
     failed: "La compilación falló (código de salida {code}).",
     noSources: "El proyecto no tiene archivos .c para compilar.",

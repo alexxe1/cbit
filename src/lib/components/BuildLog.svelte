@@ -36,7 +36,9 @@
 {:else}
   <div class="log">
     {#if build.command}
-      <div class="command">$ {build.command}</div>
+      <div class="commands">
+        {#each build.command.split("\n") as command}<div>$ {command}</div>{/each}
+      </div>
     {/if}
 
     {#each lines as line, index}
@@ -78,7 +80,7 @@
     word-break: break-word;
   }
 
-  .command {
+  .commands {
     margin-bottom: 8px;
     color: var(--text-muted);
     word-break: break-all;

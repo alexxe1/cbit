@@ -19,11 +19,47 @@ pub fn default_flags() -> Vec<String> {
 pub struct BuildResult {
     pub success: bool,
     exit_code: Option<i32>,
-    command: String,
+    /// One line per gcc run.
+    pub(crate) command: String,
     pub output: String,
     pub executable: String,
     duration_ms: u64,
     pub diagnostics: Vec<Diagnostic>,
+    /// Nothing needed compiling.
+    pub up_to_date: bool,
+}
+
+/// One gcc invocation: a compile step or the final link.
+pub struct GccRun {
+    pub success: bool,
+    exit_code: Option<i32>,
+    command: String,
+    pub output: String,
+}
+
+impl BuildResult {
+    /// Combines the gcc runs of a build. `earlier_output` is what gcc said about files that
+    /// didn't need recompiling, so their warnings don't vanish. Relative paths in diagnostics
+    /// are resolved against `dir`.
+    pub fn from_runs(
+        runs: Vec<GccRun>,
+        earlier_output: String,
+        dir: &Path,
+        executable: PathBuf,
+        started: Instant,
+    ) -> Self {
+        let output = earlier_output + &runs.iter().map(|run| run.output.as_str()).collect::<String>();
+        BuildResult {
+            success: runs.iter().all(|run| run.success),
+            exit_code: runs.iter().find(|run| !run.success).map_or(Some(0), |run| run.exit_code),
+            command: runs.iter().map(|run| run.command.as_str()).collect::<Vec<_>>().join("\n"),
+            diagnostics: diagnostics::parse(&output, dir),
+            output,
+            executable: executable.to_string_lossy().into_owned(),
+            duration_ms: started.elapsed().as_millis() as u64,
+            up_to_date: runs.is_empty(),
+        }
+    }
 }
 
 pub fn with_exe_extension(path: PathBuf) -> PathBuf {
@@ -34,12 +70,11 @@ pub fn with_exe_extension(path: PathBuf) -> PathBuf {
     }
 }
 
-/// Runs gcc inside `dir`. Relative paths in its diagnostics are resolved against `dir`.
-pub fn run_gcc(dir: &Path, args: Vec<String>, executable: PathBuf) -> Result<BuildResult, String> {
-    let started = Instant::now();
+/// Runs gcc inside `dir`.
+pub fn gcc(dir: &Path, args: &[String]) -> Result<GccRun, String> {
     let mut command = Command::new(COMPILER);
     // A localized gcc prints "aviso:" instead of "warning:", which would break parsing.
-    command.args(&args).current_dir(dir).env("LC_ALL", "C");
+    command.args(args).current_dir(dir).env("LC_ALL", "C");
 
     let output = command.output().map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => COMPILER_NOT_FOUND.to_string(),
@@ -50,13 +85,10 @@ pub fn run_gcc(dir: &Path, args: Vec<String>, executable: PathBuf) -> Result<Bui
     let mut text = String::from_utf8_lossy(&output.stderr).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stdout));
 
-    Ok(BuildResult {
+    Ok(GccRun {
         success: output.status.success(),
         exit_code: output.status.code(),
         command: format!("{COMPILER} {}", args.join(" ")),
-        executable: executable.to_string_lossy().into_owned(),
-        duration_ms: started.elapsed().as_millis() as u64,
-        diagnostics: diagnostics::parse(&text, dir),
         output: text,
     })
 }
@@ -73,7 +105,10 @@ fn compile_file(source: &Path) -> Result<BuildResult, String> {
     args.push("-fdiagnostics-color=never".into());
     args.push("-lm".into()); // math.h works without extra setup
 
-    run_gcc(source.parent().unwrap_or(Path::new(".")), args, executable)
+    let started = Instant::now();
+    let dir = source.parent().unwrap_or(Path::new("."));
+    let run = gcc(dir, &args)?;
+    Ok(BuildResult::from_runs(vec![run], String::new(), dir, executable, started))
 }
 
 #[tauri::command]

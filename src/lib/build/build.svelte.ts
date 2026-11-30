@@ -15,6 +15,7 @@ type BuildResult = {
   executable: string;
   durationMs: number;
   diagnostics: Diagnostic[];
+  upToDate: boolean;
 };
 
 export type BuildStatus = "idle" | "building" | "succeeded" | "failed";
@@ -97,11 +98,12 @@ class Build {
 
   /**
    * Builds the open project, or the active file when there's no project.
+   * Projects only recompile what changed, unless `clean` (Rebuild all).
    * Returns the result if it built, otherwise null.
    */
-  async buildActive(): Promise<BuildResult | null> {
+  async buildActive({ clean = false } = {}): Promise<BuildResult | null> {
     if (this.status === "building") return null;
-    if (project.current) return this.buildProject(project.current.file, project.current.root);
+    if (project.current) return this.buildProject(project.current.file, project.current.root, clean);
     const t = i18n.t.build;
 
     const doc = workspace.active;
@@ -126,13 +128,13 @@ class Build {
     }
   }
 
-  private async buildProject(file: string, root: string): Promise<BuildResult | null> {
+  private async buildProject(file: string, root: string, clean: boolean): Promise<BuildResult | null> {
     if (!(await workspace.saveAll((path) => project.contains(path)))) return null;
     if (!(await this.closeRunningProgram())) return null;
 
     this.status = "building";
     try {
-      const result = await invoke<BuildResult>("build_project", { file });
+      const result = await invoke<BuildResult>("build_project", { file, clean });
       this.show(result, joinPath(root, ""));
       return result.success ? result : null;
     } catch (error) {
@@ -166,7 +168,7 @@ class Build {
     } else if (this.warningCount > 0) {
       this.summary = { kind: "warning", text: format(t.succeededWithWarnings, { count: this.warningCount }) };
     } else {
-      this.summary = { kind: "success", text: t.succeeded };
+      this.summary = { kind: "success", text: result.upToDate ? t.upToDate : t.succeeded };
     }
 
     // Problems are what matter when there are any; otherwise confirm the clean build.

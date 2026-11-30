@@ -5,6 +5,7 @@ use crate::build::{self, BuildResult};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime};
 
 pub const EXTENSION: &str = "cbit";
 /// Build output lives here; hidden from the tree and never compiled.
@@ -180,32 +181,116 @@ fn create(parent: &Path, name: &str) -> Result<Project, String> {
     Ok(describe(&file, &root, name.to_string()))
 }
 
-fn compile(file: &Path) -> Result<BuildResult, String> {
+/// Files a source depends on, from the .d file gcc writes with -MMD ("main.o: main.c lista.h").
+/// Long lists continue on the next line after a backslash; spaces inside paths are escaped.
+fn read_dependencies(dep_file: &Path) -> Option<Vec<PathBuf>> {
+    let text = fs::read_to_string(dep_file).ok()?;
+    let (_, list) = text.split_once(": ")?;
+    let list = list.replace("\\\r\n", " ").replace("\\\n", " ");
+
+    let mut files = Vec::new();
+    let mut current = String::new();
+    let mut chars = list.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&' ') => current.push(chars.next().unwrap()),
+            c if c.is_whitespace() => {
+                if !current.is_empty() {
+                    files.push(PathBuf::from(std::mem::take(&mut current)));
+                }
+            }
+            c => current.push(c),
+        }
+    }
+    if !current.is_empty() {
+        files.push(PathBuf::from(current));
+    }
+    Some(files)
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// An object file is up to date if it's newer than its source and every header it includes.
+fn is_up_to_date(root: &Path, object: &Path, dep_file: &Path) -> bool {
+    let (Some(built), Some(dependencies)) = (modified(object), read_dependencies(dep_file)) else {
+        return false;
+    };
+    dependencies
+        .iter()
+        .all(|dep| modified(&root.join(dep)).is_some_and(|changed| changed <= built))
+}
+
+/// Compiles each .c file to bin/obj/*.o (only the ones that changed, unless `clean`), then links.
+fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
+    let started = Instant::now();
     let (project, root) = load(file)?;
     let sources = source_files(&root);
     if sources.is_empty() {
         return Err("no-sources".into());
     }
 
-    let output = Path::new(OUTPUT_DIR).join(&project.name);
-    fs::create_dir_all(root.join(OUTPUT_DIR)).map_err(|e| e.to_string())?;
+    let mut flags = vec!["-I.".to_string()]; // #include "lista.h" works from any subfolder
+    flags.extend(project.build.flags);
+    flags.push("-fdiagnostics-color=never".into());
+    let libs: Vec<String> = project.build.libs.iter().map(|lib| format!("-l{lib}")).collect();
 
-    let mut args: Vec<String> = sources
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    args.push("-o".into());
-    args.push(
-        build::with_exe_extension(output.clone())
-            .to_string_lossy()
-            .into_owned(),
-    );
-    args.push("-I.".into()); // #include "lista.h" works from any subfolder
-    args.extend(project.build.flags);
-    args.push("-fdiagnostics-color=never".into());
-    args.extend(project.build.libs.iter().map(|lib| format!("-l{lib}")));
+    // Objects built with other flags can't be reused.
+    let obj_dir = Path::new(OUTPUT_DIR).join("obj");
+    let settings_file = root.join(&obj_dir).join("settings");
+    let settings = format!("{}\n{}", flags.join(" "), libs.join(" "));
+    if clean || fs::read_to_string(&settings_file).ok().as_deref() != Some(settings.as_str()) {
+        let _ = fs::remove_dir_all(root.join(&obj_dir));
+    }
+    fs::create_dir_all(root.join(&obj_dir)).map_err(|e| e.to_string())?;
+    fs::write(&settings_file, &settings).map_err(|e| e.to_string())?;
 
-    build::run_gcc(&root, args, build::with_exe_extension(root.join(output)))
+    let mut runs = Vec::new();
+    let mut objects = Vec::new();
+    let mut earlier_output = String::new();
+    for source in &sources {
+        let object = obj_dir.join(source).with_extension("o");
+        let dep_file = object.with_extension("d");
+        // gcc's messages for this file, replayed while the file doesn't need recompiling.
+        let log_file = root.join(object.with_extension("log"));
+        objects.push(object.to_string_lossy().into_owned());
+        if is_up_to_date(&root, &root.join(&object), &root.join(&dep_file)) {
+            earlier_output.push_str(&fs::read_to_string(&log_file).unwrap_or_default());
+            continue;
+        }
+        if let Some(dir) = object.parent() {
+            fs::create_dir_all(root.join(dir)).map_err(|e| e.to_string())?;
+        }
+        let mut args = vec![
+            "-c".to_string(),
+            source.to_string_lossy().into_owned(),
+            "-o".into(),
+            object.to_string_lossy().into_owned(),
+            "-MMD".into(),
+            "-MF".into(),
+            dep_file.to_string_lossy().into_owned(),
+        ];
+        args.extend(flags.iter().cloned());
+        let run = build::gcc(&root, &args)?;
+        let _ = fs::write(&log_file, &run.output);
+        runs.push(run);
+    }
+
+    let output = build::with_exe_extension(Path::new(OUTPUT_DIR).join(&project.name));
+    let executable = root.join(&output);
+    let compiled_ok = runs.iter().all(|run| run.success);
+    let newest_object = objects.iter().filter_map(|o| modified(&root.join(o))).max();
+    let needs_link = !runs.is_empty() || modified(&executable) < newest_object;
+    if compiled_ok && needs_link {
+        let mut args = objects;
+        args.push("-o".into());
+        args.push(output.to_string_lossy().into_owned());
+        args.extend(libs);
+        runs.push(build::gcc(&root, &args)?);
+    }
+
+    Ok(BuildResult::from_runs(runs, earlier_output, &root, executable, started))
 }
 
 #[tauri::command]
@@ -226,8 +311,8 @@ pub fn list_project_files(root: String) -> Vec<Entry> {
 }
 
 #[tauri::command]
-pub async fn build_project(file: String) -> Result<BuildResult, String> {
-    tauri::async_runtime::spawn_blocking(move || compile(Path::new(&file)))
+pub async fn build_project(file: String, clean: bool) -> Result<BuildResult, String> {
+    tauri::async_runtime::spawn_blocking(move || compile(Path::new(&file), clean))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -305,10 +390,57 @@ mod tests {
         )
         .unwrap();
 
-        let result = compile(Path::new(&project.file)).unwrap();
+        let result = compile(Path::new(&project.file), false).unwrap();
 
         assert!(result.success, "{}", result.output);
         assert!(Path::new(&result.executable).is_file());
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn dependency_files_are_parsed() {
+        let dir = temp_dir("deps");
+        let dep = dir.join("main.d");
+        // gcc continues long lists after a backslash and escapes spaces inside paths.
+        fs::write(&dep, "bin/obj/main.o: main.c lista.h \\\n Práctica\\ 2/pila.h\n").unwrap();
+        let deps = read_dependencies(&dep).unwrap();
+        let expected = ["main.c", "lista.h", "Práctica 2/pila.h"].map(PathBuf::from);
+        assert_eq!(deps, expected);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_changed_files_are_recompiled() {
+        if !has_gcc() {
+            return;
+        }
+        let parent = temp_dir("incremental");
+        let project = create(&parent, "tp1").unwrap();
+        let root = PathBuf::from(&project.root);
+        let file = Path::new(&project.file);
+        fs::write(root.join("lista.h"), "int doble(int x);\n").unwrap();
+        fs::write(root.join("lista.c"), "#include \"lista.h\"\nint doble(int x) { return 2 * x; }\n").unwrap();
+        fs::write(root.join("util.c"), "int uno(void) { int unused; return 1; }\n").unwrap();
+        let compiled = |result: &BuildResult| result.command.lines().filter(|l| l.contains(" -c ")).count();
+
+        let first = compile(file, false).unwrap();
+        assert!(first.success, "{}", first.output);
+        assert_eq!(compiled(&first), 3);
+
+        let second = compile(file, false).unwrap();
+        assert!(second.up_to_date);
+        // util.c wasn't recompiled, but its warning is still reported.
+        assert!(second.diagnostics.iter().any(|d| d.message.contains("unused")));
+
+        // Touching the header recompiles only the file that includes it, then relinks.
+        let later = SystemTime::now() + std::time::Duration::from_secs(2);
+        fs::File::options().write(true).open(root.join("lista.h")).unwrap().set_modified(later).unwrap();
+        let after_header = compile(file, false).unwrap();
+        assert_eq!(compiled(&after_header), 1);
+        assert!(after_header.command.contains("lista.c"));
+        assert!(after_header.command.lines().last().unwrap().contains("-o bin/tp1"));
+
+        assert_eq!(compiled(&compile(file, true).unwrap()), 3); // rebuild everything
         fs::remove_dir_all(parent).unwrap();
     }
 
@@ -322,7 +454,7 @@ mod tests {
         let root = PathBuf::from(&project.root);
         fs::write(root.join("util.c"), "int f(void) { return 0 }\n").unwrap();
 
-        let result = compile(Path::new(&project.file)).unwrap();
+        let result = compile(Path::new(&project.file), false).unwrap();
 
         assert!(!result.success);
         assert_eq!(
