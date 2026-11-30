@@ -97,16 +97,19 @@ class Workspace {
     this.add(null, `untitled-${this.untitledCount}.c`, { contents: "", encoding: "utf-8", crlf: false });
   }
 
-  /** Opens a file, or switches to it if it's already open. Returns false if it couldn't be read. */
-  async openPath(path: string): Promise<boolean> {
+  /**
+   * Opens a file, or switches to it if it's already open. Returns false if it couldn't be read.
+   * `focus: false` leaves the keyboard focus where it is (e.g. on the project tree).
+   */
+  async openPath(path: string, { focus = true } = {}): Promise<boolean> {
     const alreadyOpen = this.findByPath(path);
     if (alreadyOpen) {
-      this.activate(alreadyOpen.id);
+      this.activate(alreadyOpen.id, { focus });
       return true;
     }
     try {
       const file = await invoke<TextFile>("read_text_file", { path });
-      this.add(path, fileName(path), file);
+      this.add(path, fileName(path), file, { focus });
       return true;
     } catch (error) {
       await showError(`${format(i18n.t.dialogs.openError, { name: fileName(path) })}\n\n${error}`);
@@ -244,7 +247,7 @@ class Workspace {
     return answer === t.quitWithoutSaving;
   }
 
-  activate(id: number) {
+  activate(id: number, { focus = true } = {}) {
     const session = this.sessions.get(id);
     if (!session || !this.view) return;
 
@@ -253,7 +256,7 @@ class Workspace {
     this.view.setState(session.state);
     this.syncCursor(session.state);
     // Wait for Svelte to show the editor: a hidden element can't take focus.
-    tick().then(() => this.view?.focus());
+    if (focus) tick().then(() => this.view?.focus());
   }
 
   /** Moves a tab to another position. */
@@ -280,7 +283,12 @@ class Workspace {
     if (this.view) redo(this.view);
   }
 
-  private add(path: string | null, name: string, { contents, encoding, crlf }: TextFile) {
+  private add(
+    path: string | null,
+    name: string,
+    { contents, encoding, crlf }: TextFile,
+    { focus = true } = {},
+  ) {
     const state = EditorState.create({
       doc: contents,
       extensions: createExtensions(name, this.listener),
@@ -288,7 +296,7 @@ class Workspace {
     const id = this.nextId++;
     this.sessions.set(id, { state, saved: state.doc });
     this.documents.push({ id, path, name, dirty: false, encoding, crlf });
-    this.activate(id);
+    this.activate(id, { focus });
   }
 
   private async write(doc: OpenDocument, path: string): Promise<boolean> {

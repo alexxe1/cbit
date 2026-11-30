@@ -1,7 +1,7 @@
 <script lang="ts">
   import { FilePlus, FolderOpen, FolderPlus } from "@lucide/svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
-  import { project } from "$lib/project/project.svelte";
+  import { parentDir, project } from "$lib/project/project.svelte";
   import { treeDrag } from "$lib/project/treeDrag.svelte";
   import { newDialog } from "$lib/project/newDialog.svelte";
   import { contextMenu } from "$lib/contextMenu.svelte";
@@ -31,16 +31,38 @@
     ]);
   }
 
+  /** Moves the focus (and the selection) to another row of the tree. */
+  function focusRow(row: HTMLElement | undefined) {
+    if (!row) return;
+    row.focus();
+    project.select(row.dataset.path!, row.dataset.dir === "true");
+  }
+
   /** File-manager keys, only while the focus is on a row of the tree (so the editor keeps Ctrl+C). */
   function onTreeKeydown(event: KeyboardEvent) {
     const row = (event.target as HTMLElement).closest<HTMLElement>("[data-path]");
     if (!row || project.renaming || project.creating) return;
     const path = row.dataset.path!;
-    project.select(path, row.dataset.dir === "true");
+    const isDir = row.dataset.dir === "true";
+    project.select(path, isDir);
 
+    const rows = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[data-path]")];
+    const index = rows.indexOf(row);
     const ctrl = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
-    if (ctrl && key === "x") project.cut(path);
+
+    if (key === "arrowdown") focusRow(rows[index + 1]);
+    else if (key === "arrowup") focusRow(rows[index - 1]);
+    else if (key === "arrowright" && isDir) {
+      if (project.expanded.has(path)) focusRow(rows[index + 1]);
+      else project.expanded.add(path);
+    } else if (key === "arrowleft") {
+      if (isDir && project.expanded.has(path)) project.expanded.delete(path);
+      else focusRow(rows.find((r) => r.dataset.path === parentDir(path)));
+    } else if (key === "enter") {
+      if (isDir) project.toggle(path);
+      else project.openFromTree(path, { focus: true }); // Enter means "start editing"
+    } else if (ctrl && key === "x") project.cut(path);
     else if (ctrl && key === "c") project.copy(path);
     else if (ctrl && key === "v") project.paste();
     else if (!ctrl && key === "f2") project.renaming = path;

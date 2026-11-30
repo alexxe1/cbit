@@ -27,11 +27,13 @@
     return !!project.selected && samePath(project.selected.path, entry.path);
   }
 
-  function onClick(entry: Entry) {
+  function onClick(event: MouseEvent, entry: Entry) {
     if (treeDrag.justDropped) {
       treeDrag.justDropped = false;
       return;
     }
+    // WebKit doesn't focus buttons on click, and the tree's keyboard shortcuts need the focus.
+    (event.currentTarget as HTMLElement).focus();
     if (entry.isDir) project.toggle(entry.path);
     else project.openFromTree(entry.path);
   }
@@ -95,7 +97,7 @@
           data-drop={entry.isDir ? entry.path : dir}
           aria-expanded={entry.isDir ? expanded : undefined}
           aria-current={isSelected(entry) ? "true" : undefined}
-          onclick={() => onClick(entry)}
+          onclick={(e) => onClick(e, entry)}
           onpointerdown={(e) => treeDrag.press(e, entry)}
           oncontextmenu={(e) => openMenu(e, entry)}
         >

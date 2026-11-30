@@ -247,9 +247,10 @@ class ProjectState {
     this.select(dir, true);
   }
 
-  openFromTree(path: string) {
+  /** Opens a file from the tree. The focus stays on the tree unless `focus` (Enter). */
+  openFromTree(path: string, { focus = false } = {}) {
     this.select(path, false);
-    workspace.openPath(path);
+    workspace.openPath(path, { focus });
   }
 
   /** Keeps tabs, expanded folders and the selection pointing at moved or renamed paths. */
