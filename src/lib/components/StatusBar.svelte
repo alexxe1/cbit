@@ -1,6 +1,7 @@
 <script lang="ts">
   import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { themes } from "$lib/themes/themes.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
   import { cursor } from "$lib/editor/cursor.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
   import { build } from "$lib/build/build.svelte";
@@ -13,12 +14,12 @@
   // Compare ids, not objects: $state may wrap objects in proxies.
   function cycleTheme() {
     const ids = themes.available.map((t) => t.id);
-    themes.setTheme(next(ids, themes.current.id));
+    settings.set("theme", next(ids, themes.current.id));
   }
 
   function cycleLanguage() {
     const codes = i18n.languages.map((l) => l.code);
-    i18n.setLanguage(next(codes, i18n.code));
+    settings.set("language", next(codes, i18n.code));
   }
 </script>
 

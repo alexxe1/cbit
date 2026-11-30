@@ -1,0 +1,79 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { load, type Store } from "@tauri-apps/plugin-store";
+import { i18n } from "$lib/i18n/i18n.svelte";
+import { themes } from "$lib/themes/themes.svelte";
+
+/** How compiler errors are shown in the editor. */
+export type ErrorDisplay = "inline" | "panel" | "popup";
+
+export type Settings = {
+  theme: string;
+  language: string;
+  fontSize: number;
+  errorDisplay: ErrorDisplay;
+  /** The .cbit file that was open when cbit closed. */
+  lastProject: string | null;
+  /** True once the first-run wizard has been completed. */
+  onboarded: boolean;
+};
+
+export const FONT_SIZE = { min: 10, max: 32, default: 15 };
+
+const DEFAULTS: Settings = {
+  theme: "chalkboard",
+  language: "en",
+  fontSize: FONT_SIZE.default,
+  errorDisplay: "inline",
+  lastProject: null,
+  onboarded: false,
+};
+
+/** Keeps a stored value only if it has the same type as the default (the file is user-editable). */
+function sameType<T>(value: unknown, fallback: T): T {
+  return typeof value === typeof fallback || (fallback === null && typeof value === "string")
+    ? (value as T)
+    : fallback;
+}
+
+class SettingsState {
+  values = $state<Settings>({ ...DEFAULTS });
+  private store: Store | null = null;
+
+  /** Loads the saved settings (only inside the app; the browser keeps the defaults). */
+  async load() {
+    if (isTauri()) {
+      this.store = await load("settings.json", { autoSave: 300, defaults: {} });
+      for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
+        const saved = await this.store.get(key);
+        if (saved !== undefined) (this.values as Record<string, unknown>)[key] = sameType(saved, DEFAULTS[key]);
+      }
+    }
+    this.apply();
+  }
+
+  async set<K extends keyof Settings>(key: K, value: Settings[K]) {
+    this.values[key] = value;
+    this.apply();
+    await this.store?.set(key, value);
+  }
+
+  zoom(step: number) {
+    const size = Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, this.values.fontSize + step));
+    this.set("fontSize", size);
+  }
+
+  resetZoom() {
+    this.set("fontSize", FONT_SIZE.default);
+  }
+
+  private apply() {
+    const { theme, language, fontSize, errorDisplay } = this.values;
+    themes.setTheme(theme);
+    i18n.setLanguage(language);
+    const root = document.documentElement;
+    root.style.setProperty("--text-code", `${fontSize}px`);
+    root.dataset.errorDisplay = errorDisplay;
+  }
+}
+
+export const settings = new SettingsState();

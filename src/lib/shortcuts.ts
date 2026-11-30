@@ -2,6 +2,7 @@ import { workspace } from "$lib/editor/workspace.svelte";
 import { build } from "$lib/build/build.svelte";
 import { project } from "$lib/project/project.svelte";
 import { newDialog } from "$lib/project/newDialog.svelte";
+import { settings } from "$lib/settings/settings.svelte";
 
 type Shortcut = {
   key: string;
@@ -20,6 +21,12 @@ const shortcuts: Shortcut[] = [
   { key: "w", ctrl: true, run: () => workspace.close() },
   { key: "pageup", ctrl: true, shift: true, run: () => workspace.moveActive(-1) },
   { key: "pagedown", ctrl: true, shift: true, run: () => workspace.moveActive(1) },
+  // "=" is the unshifted "+" key on most layouts.
+  { key: "+", ctrl: true, run: () => settings.zoom(1) },
+  { key: "=", ctrl: true, run: () => settings.zoom(1) },
+  { key: "+", ctrl: true, shift: true, run: () => settings.zoom(1) },
+  { key: "-", ctrl: true, run: () => settings.zoom(-1) },
+  { key: "0", ctrl: true, run: () => settings.resetZoom() },
   { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
 ];

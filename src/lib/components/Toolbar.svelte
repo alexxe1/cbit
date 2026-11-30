@@ -18,6 +18,7 @@
   import { workspace } from "$lib/editor/workspace.svelte";
   import { project } from "$lib/project/project.svelte";
   import { newDialog } from "$lib/project/newDialog.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
   import { build } from "$lib/build/build.svelte";
   import { format } from "$lib/i18n/i18n.svelte";
 
@@ -44,8 +45,8 @@
   ]);
 
   const zoomButtons = $derived<IconButton[]>([
-    { icon: ZoomOut, label: t.zoomOut, shortcut: "Ctrl+-" },
-    { icon: ZoomIn, label: t.zoomIn, shortcut: "Ctrl++" },
+    { icon: ZoomOut, label: t.zoomOut, shortcut: "Ctrl+-", action: () => settings.zoom(-1) },
+    { icon: ZoomIn, label: t.zoomIn, shortcut: "Ctrl++", action: () => settings.zoom(1) },
   ]);
 
   function tooltip(label: string, shortcut?: string) {

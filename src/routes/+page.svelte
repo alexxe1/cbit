@@ -13,6 +13,8 @@
   import { workspace } from "$lib/editor/workspace.svelte";
   import { build } from "$lib/build/build.svelte";
   import { project } from "$lib/project/project.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
+  import { loadUserExtensions } from "$lib/settings/extensions";
 
   // The webview's own menu (reload, inspect...) makes no sense in an app. The editor and text
   // fields keep it for now, for copy and paste.
@@ -21,7 +23,20 @@
     if (!target.closest(".cm-editor, input, textarea")) event.preventDefault();
   }
 
+  /** User themes and languages first, so the saved choice can point at one of them. */
+  async function start() {
+    try {
+      await loadUserExtensions();
+    } catch (error) {
+      console.warn("Couldn't load user themes and languages:", error);
+    }
+    await settings.load();
+    const last = settings.values.lastProject;
+    if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
+  }
+
   onMount(() => {
+    start();
     if (!isTauri()) return;
     build.detectCompiler();
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {

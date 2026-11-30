@@ -3,6 +3,7 @@ import { message, open } from "@tauri-apps/plugin-dialog";
 import { SvelteSet } from "svelte/reactivity";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { isWithinPath as isWithin, samePath, workspace } from "$lib/editor/workspace.svelte";
+import { settings } from "$lib/settings/settings.svelte";
 
 export type Project = { file: string; root: string; name: string };
 export type Entry = { name: string; path: string; isDir: boolean; children: Entry[] };
@@ -61,18 +62,22 @@ class ProjectState {
     }
   }
 
-  /** Opens a project, closing the tabs of the previous one. Returns false if cancelled. */
-  async open(file: string): Promise<boolean> {
+  /**
+   * Opens a project, closing the tabs of the previous one. Returns false if cancelled or failed.
+   * `quiet` skips the error dialog (reopening the last project when it no longer exists).
+   */
+  async open(file: string, { quiet = false } = {}): Promise<boolean> {
     let project: Project;
     try {
       project = await invoke<Project>("open_project", { file });
     } catch (error) {
-      await showError(format(i18n.t.dialogs.openProjectError, { name: baseName(file) }), error);
+      if (!quiet) await showError(format(i18n.t.dialogs.openProjectError, { name: baseName(file) }), error);
       return false;
     }
     if (!(await workspace.closeAll())) return false;
 
     this.current = project;
+    settings.set("lastProject", project.file);
     this.expanded.clear();
     this.selected = null;
     await this.refresh();

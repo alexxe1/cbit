@@ -47,6 +47,11 @@ button {
   outline-offset: 1px;
 }
 
+/* "panel" and "popup" show errors outside the code, so the inline messages are hidden. */
+:root:not([data-error-display="inline"]) .cm-diag-message {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
