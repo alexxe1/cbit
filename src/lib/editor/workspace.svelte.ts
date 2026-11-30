@@ -70,6 +70,8 @@ class Workspace {
   revision = $state(0);
 
   private sessions = new Map<number, Session>();
+  /** The path clangd knows each document by: its own, or a made-up one until it's saved. */
+  private languagePaths = new Map<number, string>();
   private view: EditorView | null = null;
   private nextId = 1;
   private untitledCount = 0;
@@ -177,11 +179,19 @@ class Workspace {
     for (const doc of this.documents) this.connectLanguageServer(doc);
   }
 
-  /** clangd knows files by path, so a new file joins once saved, and a moved one rejoins. */
-  private connectLanguageServer(doc: OpenDocument, oldPath: string | null = null) {
-    if (oldPath) languageServer.release(oldPath);
-    const extension = doc.path ? languageServer.extensionFor(doc.path, doc.name) : [];
+  /** clangd knows files by path: after a save or a move, the file rejoins under its new one. */
+  private connectLanguageServer(doc: OpenDocument) {
+    const previous = this.languagePaths.get(doc.id);
+    const path = this.languagePathFor(doc.path, doc.name);
+    if (previous && (!path || !samePath(previous, path))) languageServer.release(previous);
+    if (path) this.languagePaths.set(doc.id, path);
+    else this.languagePaths.delete(doc.id);
+    const extension = path ? languageServer.extensionFor(path, doc.name) : [];
     this.applyToDocument(doc.id, { effects: languageServerSlot.reconfigure(extension) });
+  }
+
+  private languagePathFor(path: string | null, name: string): string | null {
+    return path ?? languageServer.untitledPath(name);
   }
 
   /** Applies a change from outside the editor (e.g. clangd) to an open file. */
@@ -229,10 +239,9 @@ class Workspace {
   renamePaths(oldPath: string, newPath: string) {
     for (const doc of this.documents) {
       if (!doc.path || !isWithinPath(doc.path, oldPath)) continue;
-      const previous = doc.path;
       doc.path = newPath + doc.path.slice(oldPath.length);
       doc.name = fileName(doc.path);
-      this.connectLanguageServer(doc, previous);
+      this.connectLanguageServer(doc);
     }
   }
 
@@ -341,11 +350,13 @@ class Workspace {
     { contents, encoding, crlf }: TextFile,
     { focus = true } = {},
   ) {
+    const languagePath = this.languagePathFor(path, name);
     const state = EditorState.create({
       doc: contents,
-      extensions: createExtensions(name, this.listener, languageServer.extensionFor(path, name)),
+      extensions: createExtensions(name, this.listener, languageServer.extensionFor(languagePath, name)),
     }).update({ effects: setDiagnostics.of(this.diagnosticsFor(path)) }).state;
     const id = this.nextId++;
+    if (languagePath) this.languagePaths.set(id, languagePath);
     this.sessions.set(id, { state, saved: state.doc });
     this.documents.push({ id, path, name, dirty: false, encoding, crlf });
     this.activate(id, { focus });
@@ -372,7 +383,7 @@ class Workspace {
     doc.path = path;
     doc.name = fileName(path);
     doc.dirty = false;
-    if (previous === null || !samePath(previous, path)) this.connectLanguageServer(doc, previous);
+    if (previous === null || !samePath(previous, path)) this.connectLanguageServer(doc);
     if (/\.cbit$/i.test(path)) languageServer.projectFileSaved(path);
     return true;
   }
@@ -401,15 +412,21 @@ class Workspace {
     const index = this.documents.findIndex((d) => d.id === doc.id);
     if (index !== -1) this.documents.splice(index, 1);
     this.sessions.delete(doc.id);
-    if (doc.path) languageServer.release(doc.path);
+    const languagePath = this.languagePaths.get(doc.id);
+    if (languagePath) languageServer.release(languagePath);
+    this.languagePaths.delete(doc.id);
   }
 
   private diagnosticsFor(path: string | null): Diagnostic[] {
     return path ? this.diagnostics.filter((d) => samePath(d.file, path)) : [];
   }
 
+  /** Also finds an unsaved document by the made-up path clangd knows it by. */
   private findByPath(path: string): OpenDocument | undefined {
-    return this.documents.find((d) => d.path !== null && samePath(d.path, path));
+    return this.documents.find((d) => {
+      const own = d.path ?? this.languagePaths.get(d.id);
+      return own !== undefined && samePath(own, path);
+    });
   }
 
   private find(id: number): OpenDocument | undefined {

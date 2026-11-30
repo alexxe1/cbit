@@ -68,6 +68,8 @@ export type LspHost = {
   reattach(): void;
   /** The project folder a file belongs to (its own folder for single files). */
   rootFor(path: string): string;
+  /** Where an unsaved file pretends to be: the open project's folder, else a temporary one. */
+  untitledFolder(): string | null;
   /** Writes compile_commands.json for that root, if it's a project; returns its folder. */
   compileCommandsFor(root: string): Promise<string | null>;
 };
@@ -210,6 +212,16 @@ class LanguageServer {
     } catch (error) {
       console.warn("Couldn't update clangd's compile commands:", error);
     }
+  }
+
+  /**
+   * clangd needs a path for every file, but works on the text cbit sends, so an unsaved file gets
+   * a made-up one, never written to disk. It goes where clangd is already running (or the
+   * project's folder) so the file gets the project's flags and headers without starting another.
+   */
+  untitledPath(name: string): string | null {
+    const folder = this.root ?? this.host?.untitledFolder();
+    return folder ? `${folder.replace(/[\\/]$/, "")}/.cbit-${name}` : null;
   }
 
   /** The tab with this file was closed. */

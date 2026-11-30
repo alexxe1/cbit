@@ -22,6 +22,9 @@
   import { samePath } from "$lib/editor/workspace.svelte";
   import { parentDir } from "$lib/project/project.svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { tempDir } from "@tauri-apps/api/path";
+
+  let tempFolder: string | null = null;
 
   languageServer.setHost({
     getDoc: (uri) => workspace.textOf(uriToPath(uri)),
@@ -30,6 +33,7 @@
     display: async (uri) => ((await workspace.openPath(uriToPath(uri))) ? workspace.viewOf(uriToPath(uri)) : null),
     showDiagnostics: (path, diagnostics) => workspace.showLiveDiagnostics(path, diagnostics),
     reattach: () => workspace.reattachLanguageServer(),
+    untitledFolder: () => project.current?.root ?? tempFolder,
     rootFor: (path) => (project.current && project.contains(path) ? project.current.root : parentDir(path)),
     compileCommandsFor: async (root) =>
       project.current && samePath(root, project.current.root)
@@ -59,6 +63,7 @@
     } catch (error) {
       console.warn("Couldn't load user themes and languages:", error);
     }
+    if (isTauri()) tempFolder = await tempDir().catch(() => null);
     try {
       await Promise.all([settings.load(), languageServer.detect()]);
     } finally {
