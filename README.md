@@ -3,6 +3,8 @@
 A lightweight desktop IDE for learning C, made to replace Code::Blocks in university courses.
 Open a file or a project, press **Run** (F9), and your program runs in its own console window.
 
+![cbit with a C project open, in the dark Chalkboard theme](docs/screenshot.png)
+
 - **Projects without setup:** a project is a plain folder. Every `.c` file in it is built, with
   incremental builds. Compiler options, libraries and include folders are set in a dialog.
 - **Clear errors:** gcc's errors and warnings appear next to the line that caused them, in a
