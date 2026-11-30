@@ -38,7 +38,6 @@ export const es: Translation = {
     newFilePlaceholder: "nombre.c",
     newFolder: "Nueva carpeta",
     newFolderPlaceholder: "nombre de la carpeta",
-    folderExists: "Ya existe una carpeta con ese nombre.",
     nameExists: "Ya existe algo con ese nombre en esa carpeta.",
     rename: "Renombrar",
     cut: "Cortar",
@@ -48,7 +47,6 @@ export const es: Translation = {
     delete: "Mover a la papelera",
     treeLabel: "Archivos del proyecto",
     invalidFileName: "El nombre no puede tener / ni \\.",
-    fileExists: "Ya existe un archivo con ese nombre.",
   },
   newDialog: {
     title: "Nuevo",

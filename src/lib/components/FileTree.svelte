@@ -56,7 +56,7 @@
 </script>
 
 <!-- Nested lists draw a guide line under their parent folder's chevron. -->
-<ul class:nested={depth > 0} style:--guide-x="{PADDING + (depth - 1) * INDENT + 7}px">
+<ul class:nested={depth > 0} aria-label={depth === 0 ? i18n.t.sidebar.treeLabel : undefined} style:--guide-x="{PADDING + (depth - 1) * INDENT + 7}px">
   {#if project.creating && samePath(project.targetDir, dir)}
     <li>
       <TreeNameInput

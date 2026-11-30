@@ -193,5 +193,6 @@ mod tests {
         let reply = read_message(&mut stdout).unwrap().unwrap();
         assert!(reply.contains(r#""id":1"#) && reply.contains("capabilities"), "{reply}");
         let _ = child.kill();
+        let _ = child.wait();
     }
 }

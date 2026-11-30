@@ -38,7 +38,6 @@ export const en = {
     newFilePlaceholder: "name.c",
     newFolder: "New folder",
     newFolderPlaceholder: "folder name",
-    folderExists: "A folder with that name already exists.",
     nameExists: "Something with that name already exists there.",
     rename: "Rename",
     cut: "Cut",
@@ -48,7 +47,6 @@ export const en = {
     delete: "Move to trash",
     treeLabel: "Project files",
     invalidFileName: "Use a name without / or \\.",
-    fileExists: "A file with that name already exists.",
   },
   newDialog: {
     title: "New",

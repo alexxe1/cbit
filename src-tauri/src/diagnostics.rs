@@ -72,10 +72,10 @@ fn parse_compiler_line(line: &str) -> Option<Diagnostic> {
 fn split_location(location: &str) -> Option<(&str, u32, u32)> {
     let (rest, last) = location.rsplit_once(':')?;
     let last: u32 = last.parse().ok()?;
-    if let Some((file, line)) = rest.rsplit_once(':') {
-        if let Ok(line) = line.parse() {
-            return Some((file, line, last));
-        }
+    if let Some((file, line)) = rest.rsplit_once(':')
+        && let Ok(line) = line.parse()
+    {
+        return Some((file, line, last));
     }
     Some((rest, last, 1))
 }
