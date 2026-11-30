@@ -44,7 +44,10 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
 
-    println!("\n{}", finished_message(finished, code, started.elapsed().as_secs_f64()));
+    println!(
+        "\n{}",
+        finished_message(finished, code, started.elapsed().as_secs_f64())
+    );
     print!("{press_enter}");
     let _ = io::stdout().flush();
     let _ = io::stdin().lock().read_line(&mut String::new());
@@ -53,7 +56,11 @@ pub fn run(args: &[String]) -> i32 {
 
 /// Opens a new terminal window that runs `program` through the runner.
 #[tauri::command]
-pub fn run_program(executable: String, finished: String, press_enter: String) -> Result<(), String> {
+pub fn run_program(
+    executable: String,
+    finished: String,
+    press_enter: String,
+) -> Result<(), String> {
     let runner = std::env::current_exe().map_err(|e| e.to_string())?;
     let runner_args = [
         runner.to_string_lossy().into_owned(),
@@ -106,7 +113,9 @@ fn new_terminal(command_line: &[String]) -> Result<Command, String> {
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
     let mut command = Command::new(&command_line[0]);
-    command.args(&command_line[1..]).creation_flags(CREATE_NEW_CONSOLE);
+    command
+        .args(&command_line[1..])
+        .creation_flags(CREATE_NEW_CONSOLE);
     Ok(command)
 }
 

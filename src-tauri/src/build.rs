@@ -10,43 +10,33 @@ const COMPILER: &str = "gcc";
 /// Error code the frontend turns into a translated message.
 const COMPILER_NOT_FOUND: &str = "compiler-not-found";
 
+pub fn default_flags() -> Vec<String> {
+    vec!["-Wall".into(), "-g".into()]
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildResult {
-    success: bool,
+    pub success: bool,
     exit_code: Option<i32>,
     command: String,
-    output: String,
-    executable: String,
+    pub output: String,
+    pub executable: String,
     duration_ms: u64,
-    diagnostics: Vec<Diagnostic>,
+    pub diagnostics: Vec<Diagnostic>,
 }
 
-fn executable_path(source: &Path) -> PathBuf {
-    let mut path = source.with_extension("");
+pub fn with_exe_extension(path: PathBuf) -> PathBuf {
     if cfg!(windows) {
-        path.set_extension("exe");
+        path.with_extension("exe")
+    } else {
+        path
     }
-    path
 }
 
-fn compiler_args(source: &Path, executable: &Path) -> Vec<String> {
-    vec![
-        source.to_string_lossy().into_owned(),
-        "-o".into(),
-        executable.to_string_lossy().into_owned(),
-        "-Wall".into(),
-        "-g".into(),
-        "-fdiagnostics-color=never".into(),
-    ]
-}
-
-fn compile(source: &Path) -> Result<BuildResult, String> {
-    let executable = executable_path(source);
-    let args = compiler_args(source, &executable);
+/// Runs gcc inside `dir`. Relative paths in its diagnostics are resolved against `dir`.
+pub fn run_gcc(dir: &Path, args: Vec<String>, executable: PathBuf) -> Result<BuildResult, String> {
     let started = Instant::now();
-
-    let dir = source.parent().unwrap_or(Path::new("."));
     let mut command = Command::new(COMPILER);
     // A localized gcc prints "aviso:" instead of "warning:", which would break parsing.
     command.args(&args).current_dir(dir).env("LC_ALL", "C");
@@ -72,10 +62,24 @@ fn compile(source: &Path) -> Result<BuildResult, String> {
 }
 
 /// Compiles a single C file next to itself (main.c -> main / main.exe).
+fn compile_file(source: &Path) -> Result<BuildResult, String> {
+    let executable = with_exe_extension(source.with_extension(""));
+    let mut args = vec![
+        source.to_string_lossy().into_owned(),
+        "-o".into(),
+        executable.to_string_lossy().into_owned(),
+    ];
+    args.extend(default_flags());
+    args.push("-fdiagnostics-color=never".into());
+    args.push("-lm".into()); // math.h works without extra setup
+
+    run_gcc(source.parent().unwrap_or(Path::new(".")), args, executable)
+}
+
 #[tauri::command]
 pub async fn build_file(path: String) -> Result<BuildResult, String> {
     // Compiling blocks while gcc runs, so keep it off the async runtime's threads.
-    tauri::async_runtime::spawn_blocking(move || compile(Path::new(&path)))
+    tauri::async_runtime::spawn_blocking(move || compile_file(Path::new(&path)))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -90,33 +94,46 @@ pub fn compiler_version() -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs;
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cbit-build-{}-{name}", std::process::id()));
+    pub fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("cbit-test-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
+    pub fn has_gcc() -> bool {
+        compiler_version().is_some()
+    }
+
     #[test]
     fn executable_is_named_after_the_source() {
-        let exe = executable_path(Path::new("/tmp/tp1/main.c"));
-        let expected = if cfg!(windows) { "/tmp/tp1/main.exe" } else { "/tmp/tp1/main" };
+        let exe = with_exe_extension(PathBuf::from("/tmp/tp1/main"));
+        let expected = if cfg!(windows) {
+            "/tmp/tp1/main.exe"
+        } else {
+            "/tmp/tp1/main"
+        };
         assert_eq!(exe, PathBuf::from(expected));
     }
 
     #[test]
     fn valid_program_builds() {
-        if compiler_version().is_none() {
-            return; // gcc not installed on this machine
+        if !has_gcc() {
+            return;
         }
         let dir = temp_dir("ok");
         let source = dir.join("main.c");
-        fs::write(&source, "int main(void) { return 0; }\n").unwrap();
+        fs::write(
+            &source,
+            "#include <math.h>\nint main(void) { return (int)sqrt(4.0) - 2; }\n",
+        )
+        .unwrap();
 
-        let result = compile(&source).unwrap();
+        let result = compile_file(&source).unwrap();
 
         assert!(result.success, "{}", result.output);
         assert!(Path::new(&result.executable).exists());
@@ -125,14 +142,14 @@ mod tests {
 
     #[test]
     fn syntax_error_fails_with_diagnostics() {
-        if compiler_version().is_none() {
+        if !has_gcc() {
             return;
         }
         let dir = temp_dir("error");
         let source = dir.join("main.c");
         fs::write(&source, "int main(void) { return 0 }\n").unwrap();
 
-        let result = compile(&source).unwrap();
+        let result = compile_file(&source).unwrap();
 
         assert!(!result.success);
         assert!(result.output.contains("main.c:1:"), "{}", result.output);

@@ -1,5 +1,7 @@
 import { workspace } from "$lib/editor/workspace.svelte";
 import { build } from "$lib/build/build.svelte";
+import { project } from "$lib/project/project.svelte";
+import { newDialog } from "$lib/project/newDialog.svelte";
 
 type Shortcut = {
   key: string;
@@ -10,12 +12,14 @@ type Shortcut = {
 };
 
 const shortcuts: Shortcut[] = [
-  { key: "n", ctrl: true, run: () => workspace.newFile() },
-  { key: "o", ctrl: true, run: () => workspace.openFile() },
+  { key: "n", ctrl: true, run: () => newDialog.show() },
+  { key: "o", ctrl: true, run: () => project.openDialog() },
   { key: "s", ctrl: true, run: () => workspace.save() },
   { key: "s", ctrl: true, shift: true, run: () => workspace.saveAs() },
   { key: "s", ctrl: true, alt: true, run: () => workspace.saveAll() },
   { key: "w", ctrl: true, run: () => workspace.close() },
+  { key: "pageup", ctrl: true, shift: true, run: () => workspace.moveActive(-1) },
+  { key: "pagedown", ctrl: true, shift: true, run: () => workspace.moveActive(1) },
   { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
 ];

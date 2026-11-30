@@ -1,6 +1,7 @@
 mod build;
 mod diagnostics;
 mod files;
+mod project;
 pub mod runner;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -11,9 +12,18 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             files::read_text_file,
             files::write_text_file,
+            files::create_text_file,
+            files::create_directory,
+            files::move_path,
+            files::rename_path,
+            files::delete_to_trash,
             build::build_file,
             build::compiler_version,
-            runner::run_program
+            runner::run_program,
+            project::create_project,
+            project::open_project,
+            project::list_project_files,
+            project::build_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

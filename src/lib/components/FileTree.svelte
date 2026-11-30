@@ -1,0 +1,192 @@
+<script lang="ts">
+  import { ChevronRight, File, FileCode, FileType, Folder } from "@lucide/svelte";
+  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { project, type Entry } from "$lib/project/project.svelte";
+  import { treeDrag } from "$lib/project/treeDrag.svelte";
+  import { contextMenu } from "$lib/contextMenu.svelte";
+  import { samePath } from "$lib/editor/workspace.svelte";
+  import FileTree from "./FileTree.svelte";
+  import TreeNameInput from "./TreeNameInput.svelte";
+
+  let { entries, dir, depth = 0 }: { entries: Entry[]; dir: string; depth?: number } = $props();
+
+  const INDENT = 14;
+  const PADDING = 4;
+  const CHEVRON = 20; // chevron width + gap, so file icons line up with folder icons
+  const fileIndent = $derived(PADDING + CHEVRON + depth * INDENT);
+
+  function kind(name: string): "source" | "header" | "other" {
+    if (/\.c$/i.test(name)) return "source";
+    if (/\.h$/i.test(name)) return "header";
+    return "other";
+  }
+
+  const icons = { source: FileCode, header: FileType, other: File };
+
+  function isSelected(entry: Entry) {
+    return !!project.selected && samePath(project.selected.path, entry.path);
+  }
+
+  function onClick(entry: Entry) {
+    if (treeDrag.justDropped) {
+      treeDrag.justDropped = false;
+      return;
+    }
+    if (entry.isDir) project.toggle(entry.path);
+    else project.openFromTree(entry.path);
+  }
+
+  function openMenu(event: MouseEvent, entry: Entry) {
+    const t = i18n.t.sidebar;
+    project.select(entry.path, entry.isDir);
+    contextMenu.show(event, [
+      { label: t.newFile, run: () => project.startCreating("file") },
+      { label: t.newFolder, run: () => project.startCreating("folder") },
+      "separator",
+      { label: t.rename, run: () => (project.renaming = entry.path) },
+      { label: t.delete, run: () => project.remove(entry.path), danger: true },
+    ]);
+  }
+</script>
+
+<!-- Nested lists draw a guide line under their parent folder's chevron. -->
+<ul class:nested={depth > 0} style:--guide-x="{PADDING + (depth - 1) * INDENT + 7}px">
+  {#if project.creating && samePath(project.targetDir, dir)}
+    <li>
+      <TreeNameInput
+        kind={project.creating}
+        indent={fileIndent}
+        label={project.creating === "folder" ? i18n.t.sidebar.newFolder : i18n.t.sidebar.newFile}
+        onsubmit={(name) => project.createEntry(name)}
+        oncancel={() => (project.creating = null)}
+      />
+    </li>
+  {/if}
+
+  {#each entries as entry (entry.path)}
+    {@const expanded = entry.isDir && project.expanded.has(entry.path)}
+    {@const fileKind = kind(entry.name)}
+    {@const Icon = entry.isDir ? Folder : icons[fileKind]}
+    <li>
+      {#if project.renaming === entry.path}
+        <TreeNameInput
+          kind={entry.isDir ? "folder" : "file"}
+          initial={entry.name}
+          indent={fileIndent}
+          label={i18n.t.sidebar.rename}
+          onsubmit={(name) => project.rename(entry.path, name)}
+          oncancel={() => (project.renaming = null)}
+        />
+      {:else}
+        <button
+          class="row"
+          class:selected={isSelected(entry)}
+          class:drop-target={entry.isDir && treeDrag.target === entry.path}
+          class:drag-source={treeDrag.active && treeDrag.source?.path === entry.path}
+          style:padding-left="{entry.isDir ? PADDING + depth * INDENT : fileIndent}px"
+          title={entry.path}
+          data-drop={entry.isDir ? entry.path : dir}
+          aria-expanded={entry.isDir ? expanded : undefined}
+          aria-current={isSelected(entry) ? "true" : undefined}
+          onclick={() => onClick(entry)}
+          onpointerdown={(e) => treeDrag.press(e, entry)}
+          oncontextmenu={(e) => openMenu(e, entry)}
+        >
+          {#if entry.isDir}
+            <span class="chevron" class:open={expanded}><ChevronRight size={14} /></span>
+          {/if}
+          <span class="icon {entry.isDir ? 'folder' : fileKind}"><Icon size={15} strokeWidth={1.75} /></span>
+          <span class="name">{entry.name}</span>
+        </button>
+      {/if}
+      {#if expanded}
+        <FileTree entries={entry.children} dir={entry.path} depth={depth + 1} />
+      {/if}
+    </li>
+  {/each}
+</ul>
+
+<style>
+  ul {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nested::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--guide-x);
+    border-left: 1px solid var(--border);
+  }
+
+  .row {
+    position: relative; /* above the guide line */
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-right: 8px;
+    color: var(--text-muted);
+    text-align: left;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    user-select: none;
+  }
+
+  .row:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+
+  /* The selection decides where new files go, so it has to be obvious. */
+  .row.selected {
+    color: var(--text);
+    background: var(--active);
+    border-color: var(--border);
+  }
+
+  .row.drop-target {
+    color: var(--text);
+    background: var(--active);
+    border-color: var(--focus);
+  }
+
+  .row.drag-source {
+    opacity: 0.45;
+  }
+
+  .chevron {
+    display: flex;
+    width: 14px;
+    transition: transform 0.12s ease;
+  }
+
+  .chevron.open {
+    transform: rotate(90deg);
+  }
+
+  .icon {
+    display: flex;
+  }
+
+  .icon.source {
+    color: var(--blue);
+  }
+
+  .icon.header {
+    color: var(--purple);
+  }
+
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

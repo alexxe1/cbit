@@ -16,6 +16,8 @@
   import type { Component } from "svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
+  import { project } from "$lib/project/project.svelte";
+  import { newDialog } from "$lib/project/newDialog.svelte";
   import { build } from "$lib/build/build.svelte";
   import { format } from "$lib/i18n/i18n.svelte";
 
@@ -29,8 +31,8 @@
   const t = $derived(i18n.t.toolbar);
 
   const fileButtons = $derived<IconButton[]>([
-    { icon: FilePlus, label: t.newFile, shortcut: "Ctrl+N", action: () => workspace.newFile() },
-    { icon: FolderOpen, label: t.open, shortcut: "Ctrl+O", action: () => workspace.openFile() },
+    { icon: FilePlus, label: t.newFile, shortcut: "Ctrl+N", action: () => newDialog.show() },
+    { icon: FolderOpen, label: t.open, shortcut: "Ctrl+O", action: () => project.openDialog() },
     { icon: Save, label: t.save, shortcut: "Ctrl+S", action: () => workspace.save() },
     { icon: SavePen, label: t.saveAs, shortcut: "Ctrl+Shift+S", action: () => workspace.saveAs() },
     { icon: SaveAll, label: t.saveAll, shortcut: "Ctrl+Alt+S", action: () => workspace.saveAll() },

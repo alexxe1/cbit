@@ -1,0 +1,221 @@
+import { invoke } from "@tauri-apps/api/core";
+import { message, open } from "@tauri-apps/plugin-dialog";
+import { SvelteSet } from "svelte/reactivity";
+import { format, i18n } from "$lib/i18n/i18n.svelte";
+import { isWithinPath as isWithin, samePath, workspace } from "$lib/editor/workspace.svelte";
+
+export type Project = { file: string; root: string; name: string };
+export type Entry = { name: string; path: string; isDir: boolean; children: Entry[] };
+
+export function joinPath(dir: string, name: string): string {
+  const separator = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
+  return dir.endsWith(separator) ? dir + name : dir + separator + name;
+}
+
+export function parentDir(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
+}
+
+function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+async function showError(text: string, error: unknown) {
+  await message(`${text}\n\n${error}`, { kind: "error", title: "cbit" });
+}
+
+class ProjectState {
+  current = $state.raw<Project | null>(null);
+  tree = $state.raw<Entry[]>([]);
+  /** Paths of the folders open in the tree. */
+  expanded = new SvelteSet<string>();
+  /** The file or folder last clicked in the tree. */
+  selected = $state.raw<{ path: string; isDir: boolean } | null>(null);
+  /** What the inline input in the tree is doing, if it's showing. */
+  creating = $state<"file" | "folder" | null>(null);
+  renaming = $state<string | null>(null);
+
+  /** New files and folders go in the selected folder, next to the selected file, or in the root. */
+  targetDir = $derived.by(() => {
+    if (!this.current) return "";
+    if (!this.selected) return this.current.root;
+    return this.selected.isDir ? this.selected.path : parentDir(this.selected.path);
+  });
+
+  /** Shows the open dialog; .cbit files open as projects, anything else in a tab. */
+  async openDialog(projectsOnly = false) {
+    const t = i18n.t.dialogs;
+    const projects = { name: t.cbitProjects, extensions: ["cbit"] };
+    const sources = { name: t.cFiles, extensions: ["c", "h", "cpp", "hpp", "cc"] };
+    const filters = projectsOnly
+      ? [projects]
+      : [{ name: t.projectsAndFiles, extensions: ["cbit", ...sources.extensions] }, projects, sources];
+
+    const selected = await open({ multiple: !projectsOnly, filters });
+    const paths = selected === null ? [] : Array.isArray(selected) ? selected : [selected];
+
+    const projectFile = paths.find((p) => p.toLowerCase().endsWith(".cbit"));
+    if (projectFile) await this.open(projectFile);
+    for (const path of paths.filter((p) => p !== projectFile)) {
+      await workspace.openPath(path);
+    }
+  }
+
+  /** Opens a project, closing the tabs of the previous one. Returns false if cancelled. */
+  async open(file: string): Promise<boolean> {
+    let project: Project;
+    try {
+      project = await invoke<Project>("open_project", { file });
+    } catch (error) {
+      await showError(format(i18n.t.dialogs.openProjectError, { name: baseName(file) }), error);
+      return false;
+    }
+    if (!(await workspace.closeAll())) return false;
+
+    this.current = project;
+    this.expanded.clear();
+    this.selected = null;
+    await this.refresh();
+
+    const main = this.tree.find((e) => !e.isDir && e.name === "main.c");
+    if (main) await workspace.openPath(main.path);
+    return true;
+  }
+
+  /** Returns an error code for the wizard to show, or null on success. */
+  async create(parent: string, name: string): Promise<string | null> {
+    try {
+      const project = await invoke<Project>("create_project", { parent, name });
+      await this.open(project.file);
+      return null;
+    } catch (error) {
+      return String(error);
+    }
+  }
+
+  async refresh() {
+    if (!this.current) return;
+    this.tree = await invoke<Entry[]>("list_project_files", { root: this.current.root });
+  }
+
+  select(path: string, isDir: boolean) {
+    this.selected = { path, isDir };
+  }
+
+  /** Selects a file and unfolds the folders above it so it's visible. */
+  reveal(path: string) {
+    if (!this.current) return;
+    this.select(path, false);
+    for (let dir = parentDir(path); dir.length > this.current.root.length; dir = parentDir(dir)) {
+      this.expanded.add(dir);
+    }
+  }
+
+  /** Shows the inline name input inside the target folder. */
+  startCreating(kind: "file" | "folder") {
+    this.renaming = null;
+    if (this.current && !samePath(this.targetDir, this.current.root)) this.expanded.add(this.targetDir);
+    this.creating = kind;
+  }
+
+  /** Creates a file or folder in the target folder. Returns an error code, or null on success. */
+  async createEntry(name: string): Promise<string | null> {
+    const kind = this.creating;
+    if (!kind) return null;
+    if (kind === "file" && !name.includes(".")) name += ".c";
+    const path = joinPath(this.targetDir, name);
+
+    try {
+      await invoke(kind === "file" ? "create_text_file" : "create_directory", { path });
+    } catch (error) {
+      return String(error);
+    }
+    this.creating = null;
+    if (kind === "folder") this.expanded.add(path);
+    this.select(path, kind === "folder");
+    await this.refresh();
+    if (kind === "file") await workspace.openPath(path);
+    return null;
+  }
+
+  /** Returns an error code, or null on success. */
+  async rename(path: string, newName: string): Promise<string | null> {
+    let newPath: string;
+    try {
+      newPath = await invoke<string>("rename_path", { path, newName });
+    } catch (error) {
+      return String(error);
+    }
+    this.renaming = null;
+    this.afterMove(path, newPath);
+    await this.refresh();
+    return null;
+  }
+
+  /** Moves a file or folder into `dir`, e.g. after dropping it there in the tree. */
+  async moveInto(path: string, dir: string) {
+    if (!this.canMoveInto(path, dir)) return;
+    try {
+      const newPath = await invoke<string>("move_path", { path, intoDir: dir });
+      this.afterMove(path, newPath);
+      if (this.current && !samePath(dir, this.current.root)) this.expanded.add(dir);
+    } catch (error) {
+      const text = format(i18n.t.dialogs.moveError, { name: baseName(path) });
+      await showError(text, error === "already-exists" ? i18n.t.sidebar.nameExists : error);
+    }
+    await this.refresh();
+  }
+
+  /** False for no-op moves (same folder) and impossible ones (a folder into itself). */
+  canMoveInto(path: string, dir: string): boolean {
+    return !samePath(parentDir(path), dir) && !isWithin(dir, path);
+  }
+
+  /** Asks first, then sends the file or folder to the system trash. */
+  async remove(path: string) {
+    const t = i18n.t.dialogs;
+    const answer = await message(format(t.confirmTrash, { name: baseName(path) }), {
+      title: "cbit",
+      kind: "warning",
+      buttons: { ok: t.moveToTrash, cancel: t.cancel },
+    });
+    if (answer !== t.moveToTrash) return;
+
+    try {
+      await invoke("delete_to_trash", { path });
+    } catch (error) {
+      await showError(format(t.trashError, { name: baseName(path) }), error);
+      return;
+    }
+    workspace.forget(path);
+    if (this.selected && isWithin(this.selected.path, path)) this.selected = null;
+    await this.refresh();
+  }
+
+  contains(path: string): boolean {
+    return !!this.current && isWithin(path, this.current.root);
+  }
+
+  toggle(dir: string) {
+    if (this.expanded.has(dir)) this.expanded.delete(dir);
+    else this.expanded.add(dir);
+    this.select(dir, true);
+  }
+
+  openFromTree(path: string) {
+    this.select(path, false);
+    workspace.openPath(path);
+  }
+
+  /** Keeps tabs, expanded folders and the selection pointing at moved or renamed paths. */
+  private afterMove(oldPath: string, newPath: string) {
+    workspace.renamePaths(oldPath, newPath);
+    const moved = (p: string) => (isWithin(p, oldPath) ? newPath + p.slice(oldPath.length) : p);
+    const expanded = [...this.expanded].map(moved);
+    this.expanded.clear();
+    expanded.forEach((p) => this.expanded.add(p));
+    if (this.selected) this.selected = { ...this.selected, path: moved(this.selected.path) };
+  }
+}
+
+export const project = new ProjectState();

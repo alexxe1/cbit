@@ -1,6 +1,6 @@
 import { tick } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
-import { message, open, save } from "@tauri-apps/plugin-dialog";
+import { message, save } from "@tauri-apps/plugin-dialog";
 import { redo, undo } from "@codemirror/commands";
 import { EditorState, type Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -21,6 +21,13 @@ type Session = {
   state: EditorState;
   saved: Text; // contents at the last save, to tell whether the document is dirty
 };
+
+/** True if `path` is `dir` itself or anything inside it. */
+export function isWithinPath(path: string, dir: string): boolean {
+  if (samePath(path, dir)) return true;
+  const prefix = path.slice(0, dir.length + 1);
+  return samePath(prefix.slice(0, -1), dir) && /[\\/]/.test(prefix.slice(-1));
+}
 
 function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
@@ -78,15 +85,6 @@ class Workspace {
   newFile() {
     this.untitledCount += 1;
     this.add(null, `untitled-${this.untitledCount}.c`, "");
-  }
-
-  async openFile() {
-    const selected = await open({ multiple: true, filters: fileFilters() });
-    if (!selected) return;
-
-    for (const path of selected) {
-      await this.openPath(path);
-    }
   }
 
   /** Opens a file, or switches to it if it's already open. Returns false if it couldn't be read. */
@@ -151,10 +149,44 @@ class Workspace {
     return this.write(doc, path);
   }
 
-  async saveAll(): Promise<boolean> {
-    for (const doc of this.documents.filter((d) => d.dirty)) {
+  /** Saves every dirty document, or only those whose path matches `filter`. */
+  async saveAll(filter?: (path: string) => boolean): Promise<boolean> {
+    const docs = this.documents.filter((d) => d.dirty && (!filter || (d.path && filter(d.path))));
+    for (const doc of docs) {
       if (!(await this.save(doc.id))) return false;
     }
+    return true;
+  }
+
+  /** Closes every tab after asking about unsaved changes. Returns false if cancelled. */
+  /** After a file or folder moved on disk, points the affected tabs at the new paths. */
+  renamePaths(oldPath: string, newPath: string) {
+    for (const doc of this.documents) {
+      if (!doc.path || !isWithinPath(doc.path, oldPath)) continue;
+      doc.path = newPath + doc.path.slice(oldPath.length);
+      doc.name = fileName(doc.path);
+    }
+  }
+
+  /** Closes, without asking, the tabs of a file or folder that no longer exists. */
+  forget(path: string) {
+    const gone = this.documents.filter((d) => d.path && isWithinPath(d.path, path));
+    for (const doc of gone) {
+      const index = this.documents.findIndex((d) => d.id === doc.id);
+      this.documents.splice(index, 1);
+      this.sessions.delete(doc.id);
+    }
+    if (this.activeId !== null && !this.find(this.activeId)) {
+      this.activeId = null;
+      if (this.documents.length > 0) this.activate(this.documents[0].id);
+    }
+  }
+
+  async closeAll(): Promise<boolean> {
+    if (!(await this.confirmQuit())) return false;
+    this.documents.length = 0;
+    this.sessions.clear();
+    this.activeId = null;
     return true;
   }
 
@@ -212,6 +244,22 @@ class Workspace {
     this.syncCursor(session.state);
     // Wait for Svelte to show the editor: a hidden element can't take focus.
     tick().then(() => this.view?.focus());
+  }
+
+  /** Moves a tab to another position. */
+  move(id: number, toIndex: number) {
+    const from = this.documents.findIndex((d) => d.id === id);
+    const to = Math.max(0, Math.min(toIndex, this.documents.length - 1));
+    if (from === -1 || from === to) return;
+    const [doc] = this.documents.splice(from, 1);
+    this.documents.splice(to, 0, doc);
+  }
+
+  /** Moves the active tab one position left (-1) or right (+1). */
+  moveActive(offset: number) {
+    if (this.activeId === null) return;
+    const index = this.documents.findIndex((d) => d.id === this.activeId);
+    this.move(this.activeId, index + offset);
   }
 
   undo() {

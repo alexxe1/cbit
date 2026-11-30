@@ -2,32 +2,75 @@
   import { FilePlus, FolderOpen, X } from "@lucide/svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
+  import { project } from "$lib/project/project.svelte";
+  import { newDialog } from "$lib/project/newDialog.svelte";
   import CodeEditor from "./CodeEditor.svelte";
 
   function closeOnMiddleClick(event: MouseEvent, id: number) {
     if (event.button === 1) workspace.close(id);
   }
+
+  // Tabs are reordered with pointer events: HTML5 drag and drop clashes with Tauri's file drop.
+  const DRAG_THRESHOLD = 5;
+  let tabList = $state<HTMLDivElement>();
+  let drag = $state<{ id: number; startX: number; moved: boolean } | null>(null);
+
+  // Like browsers and VS Code, a tab activates on press, so a dragged tab is always the active one.
+  function onPointerDown(event: PointerEvent, id: number) {
+    if (event.button !== 0 || (event.target as HTMLElement).closest(".close")) return;
+    event.preventDefault(); // no text selection while dragging
+    workspace.activate(id);
+    drag = { id, startX: event.clientX, moved: false };
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (!drag || !tabList) return;
+    if (!drag.moved && Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD) return;
+    drag.moved = true;
+
+    // The dragged tab goes after every other tab whose middle is left of the pointer.
+    // Tabs are matched by id: right after a move, the DOM can still show the old order.
+    const others = [...tabList.querySelectorAll<HTMLElement>("[role=tab]")].filter(
+      (tab) => tab.dataset.id !== String(drag!.id),
+    );
+    const target = others.filter((tab) => {
+      const rect = tab.getBoundingClientRect();
+      return rect.left + rect.width / 2 < event.clientX;
+    }).length;
+    workspace.move(drag.id, target);
+  }
+
+  function onPointerUp() {
+    drag = null;
+  }
 </script>
+
+<!-- Listened on the window: reordering moves the tab's DOM node, which drops pointer capture. -->
+<svelte:window onpointermove={onPointerMove} onpointerup={onPointerUp} onpointercancel={onPointerUp} />
 
 <section class="area">
   {#if workspace.documents.length > 0}
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="tablist" bind:this={tabList}>
       {#each workspace.documents as doc (doc.id)}
+        {@const active = doc.id === workspace.activeId}
         <div
           class="tab"
-          class:active={doc.id === workspace.activeId}
+          class:active
+          class:dragging={drag?.moved && drag.id === doc.id}
+          data-id={doc.id}
           title={doc.path ?? doc.name}
           role="tab"
           tabindex="0"
-          aria-selected={doc.id === workspace.activeId}
-          onclick={() => workspace.activate(doc.id)}
+          aria-selected={active}
           onkeydown={(e) => e.key === "Enter" && workspace.activate(doc.id)}
           onauxclick={(e) => closeOnMiddleClick(e, doc.id)}
+          onpointerdown={(e) => onPointerDown(e, doc.id)}
         >
           {doc.name}
           <button
             class="close"
             class:dirty={doc.dirty}
+            tabindex={active ? 0 : -1}
             title={doc.dirty ? i18n.t.editor.unsaved : i18n.t.editor.close}
             aria-label={i18n.t.editor.close}
             onclick={(e) => {
@@ -36,7 +79,7 @@
             }}
           >
             <span class="dot"></span>
-            <X size={13} />
+            <X size={15} strokeWidth={2.25} />
           </button>
         </div>
       {/each}
@@ -52,12 +95,12 @@
     {#if workspace.activeId === null}
       <div class="empty">
         <p>{i18n.t.editor.emptyTitle}</p>
-        <button class="action" onclick={() => workspace.newFile()}>
+        <button class="action" onclick={() => newDialog.show()}>
           <FilePlus size={17} strokeWidth={1.75} />
           {i18n.t.editor.newFile}
           <kbd>Ctrl+N</kbd>
         </button>
-        <button class="action" onclick={() => workspace.openFile()}>
+        <button class="action" onclick={() => project.openDialog()}>
           <FolderOpen size={17} strokeWidth={1.75} />
           {i18n.t.editor.openFile}
           <kbd>Ctrl+O</kbd>
@@ -88,10 +131,12 @@
     top: 1px; /* overlap the sheet's top border so the active tab merges into it */
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 7px 8px 7px 14px;
     color: var(--text-muted);
     white-space: nowrap;
+    user-select: none;
+    touch-action: none;
     border: 1px solid transparent;
     border-bottom: none;
     border-radius: var(--radius-panel) var(--radius-panel) 0 0;
@@ -106,6 +151,23 @@
     color: var(--text);
     background: var(--surface);
     border-color: var(--border);
+  }
+
+  /* Lifted above its neighbors while it moves. */
+  .tab.dragging {
+    z-index: 1;
+    cursor: grabbing;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.25);
+  }
+
+  /* Only the active tab can be closed by clicking: clicking a background tab always opens it.
+     Background tabs still show the unsaved dot, and close with a middle click. */
+  .tab:not(.active) .close {
+    pointer-events: none;
+  }
+
+  .tab:not(.active) .close:not(.dirty) {
+    visibility: hidden;
   }
 
   .close {

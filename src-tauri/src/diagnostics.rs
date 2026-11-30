@@ -50,7 +50,9 @@ fn parse_compiler_line(line: &str) -> Option<Diagnostic> {
         (": warning: ", Severity::Warning),
         (": note: ", Severity::Note),
     ] {
-        let Some(index) = line.find(keyword) else { continue };
+        let Some(index) = line.find(keyword) else {
+            continue;
+        };
         // None for lines like "collect2: error: ld returned 1 exit status".
         let (file, line_no, column) = split_location(&line[..index])?;
         return Some(Diagnostic {

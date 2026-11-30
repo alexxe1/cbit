@@ -1,45 +1,171 @@
 <script lang="ts">
-  import { FileCode, FileType } from "@lucide/svelte";
+  import { FilePlus, FolderOpen, FolderPlus } from "@lucide/svelte";
+  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { project } from "$lib/project/project.svelte";
+  import { treeDrag } from "$lib/project/treeDrag.svelte";
+  import { newDialog } from "$lib/project/newDialog.svelte";
+  import { contextMenu } from "$lib/contextMenu.svelte";
+  import { workspace } from "$lib/editor/workspace.svelte";
+  import FileTree from "./FileTree.svelte";
+
+  const t = $derived(i18n.t.sidebar);
+
+  // Follow the editor: switching tabs selects that file in the tree.
+  $effect(() => {
+    const path = workspace.active?.path;
+    if (path && project.contains(path)) project.reveal(path);
+  });
+
+  /** Clicking the empty part of the tree selects the root, so new files go there. */
+  function onTreeClick(event: MouseEvent) {
+    if (event.target === event.currentTarget) project.selected = null;
+  }
+
+  function openRootMenu(event: MouseEvent) {
+    if (event.target !== event.currentTarget) return;
+    project.selected = null;
+    contextMenu.show(event, [
+      { label: t.newFile, run: () => project.startCreating("file") },
+      { label: t.newFolder, run: () => project.startCreating("folder") },
+    ]);
+  }
 </script>
 
-<!-- TODO: build the tree from the project folder. -->
-<nav class="tree">
-  <div class="project">tp1-punteros</div>
+<svelte:window onpointermove={(e) => treeDrag.move(e)} onpointerup={() => treeDrag.release()} />
 
-  <div class="row selected"><FileCode size={15} strokeWidth={1.75} /> main.c</div>
-  <div class="row"><FileCode size={15} strokeWidth={1.75} /> lista.c</div>
-  <div class="row"><FileType size={15} strokeWidth={1.75} /> lista.h</div>
+<nav class="sidebar" aria-label={project.current?.name ?? t.noProject}>
+  {#if project.current}
+    <div class="header">
+      <span class="project" title={project.current.root}>{project.current.name}</span>
+      <button class="icon" title={t.newFile} aria-label={t.newFile} onclick={() => project.startCreating("file")}>
+        <FilePlus size={16} strokeWidth={1.75} />
+      </button>
+      <button
+        class="icon"
+        title={t.newFolder}
+        aria-label={t.newFolder}
+        onclick={() => project.startCreating("folder")}
+      >
+        <FolderPlus size={16} strokeWidth={1.75} />
+      </button>
+    </div>
+
+    <div
+      class="tree"
+      class:drop-target={treeDrag.target === project.current.root}
+      role="presentation"
+      data-drop={project.current.root}
+      onclick={onTreeClick}
+      oncontextmenu={openRootMenu}
+    >
+      <FileTree entries={project.tree} dir={project.current.root} />
+    </div>
+  {:else}
+    <div class="empty">
+      <p>{t.noProject}</p>
+      <button class="action" onclick={() => newDialog.show("project")}>
+        <FolderPlus size={16} strokeWidth={1.75} />
+        {t.newProject}
+      </button>
+      <button class="action" onclick={() => project.openDialog(true)}>
+        <FolderOpen size={16} strokeWidth={1.75} />
+        {t.openProject}
+      </button>
+    </div>
+  {/if}
 </nav>
 
+{#if treeDrag.active && treeDrag.source}
+  <div class="ghost" style:left="{treeDrag.x + 14}px" style:top="{treeDrag.y + 10}px" aria-hidden="true">
+    {treeDrag.source.name}
+  </div>
+{/if}
+
 <style>
-  .tree {
+  .sidebar {
+    display: flex;
+    flex-direction: column;
     height: 100%;
-    padding: 2px 0;
-    overflow-y: auto;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 0 6px 8px;
   }
 
   .project {
-    padding: 6px 8px 8px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
     font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .row {
+  .icon {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
     color: var(--text-muted);
     border-radius: var(--radius-control);
-    cursor: pointer;
   }
 
-  .row:hover {
+  .icon:hover {
     color: var(--text);
     background: var(--hover);
   }
 
-  .row.selected {
+  .tree {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+  }
+
+  .tree.drop-target {
+    border-color: var(--focus);
+  }
+
+  .ghost {
+    position: fixed;
+    z-index: 100;
+    padding: 3px 8px;
     color: var(--text);
-    background: var(--active);
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  .empty {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0;
+  }
+
+  .empty p {
+    margin: 0 8px 8px;
+    color: var(--text-muted);
+  }
+
+  .action {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    text-align: left;
+    border-radius: var(--radius-control);
+  }
+
+  .action:hover {
+    background: var(--hover);
   }
 </style>

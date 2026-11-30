@@ -4,12 +4,22 @@
   import EditorArea from "$lib/components/EditorArea.svelte";
   import BottomPanel from "$lib/components/BottomPanel.svelte";
   import StatusBar from "$lib/components/StatusBar.svelte";
+  import NewDialog from "$lib/components/NewDialog.svelte";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
   import { onMount } from "svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { handleShortcut } from "$lib/shortcuts";
   import { workspace } from "$lib/editor/workspace.svelte";
   import { build } from "$lib/build/build.svelte";
+  import { project } from "$lib/project/project.svelte";
+
+  // The webview's own menu (reload, inspect...) makes no sense in an app. The editor and text
+  // fields keep it for now, for copy and paste.
+  function onContextMenu(event: MouseEvent) {
+    const target = event.target as HTMLElement;
+    if (!target.closest(".cm-editor, input, textarea")) event.preventDefault();
+  }
 
   onMount(() => {
     if (!isTauri()) return;
@@ -21,7 +31,8 @@
   });
 </script>
 
-<svelte:window onkeydown={handleShortcut} />
+<!-- Files may have been added or removed outside cbit while it was in the background. -->
+<svelte:window onkeydown={handleShortcut} onfocus={() => project.refresh()} oncontextmenu={onContextMenu} />
 
 <div class="app">
   <div class="area-toolbar"><Toolbar /></div>
@@ -30,6 +41,9 @@
   <div class="area-bottom"><BottomPanel /></div>
   <div class="area-status"><StatusBar /></div>
 </div>
+
+<NewDialog />
+<ContextMenu />
 
 <style>
   .app {

@@ -4,6 +4,7 @@ import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { workspace } from "$lib/editor/workspace.svelte";
 import type { Diagnostic } from "$lib/editor/diagnostics";
 import { bottomPanel } from "$lib/panel.svelte";
+import { joinPath, project } from "$lib/project/project.svelte";
 
 type BuildResult = {
   success: boolean;
@@ -59,9 +60,13 @@ class Build {
     }
   }
 
-  /** Saves and compiles the active file. Returns the result if it built, otherwise null. */
+  /**
+   * Builds the open project, or the active file when there's no project.
+   * Returns the result if it built, otherwise null.
+   */
   async buildActive(): Promise<BuildResult | null> {
     if (this.status === "building") return null;
+    if (project.current) return this.buildProject(project.current.file, project.current.root);
     const t = i18n.t.build;
 
     const doc = workspace.active;
@@ -76,18 +81,39 @@ class Build {
     this.status = "building";
     try {
       const result = await invoke<BuildResult>("build_file", { path: doc.path });
-      this.show(result, doc.path);
+      const dir = doc.path.slice(0, Math.max(doc.path.lastIndexOf("/"), doc.path.lastIndexOf("\\")) + 1);
+      this.show(result, dir);
       return result.success ? result : null;
     } catch (error) {
-      this.fail(error === COMPILER_NOT_FOUND ? t.compilerNotFound : String(error));
+      this.fail(this.errorText(error));
       return null;
     }
   }
 
-  private show(result: BuildResult, sourcePath: string) {
+  private async buildProject(file: string, root: string): Promise<BuildResult | null> {
+    if (!(await workspace.saveAll((path) => project.contains(path)))) return null;
+
+    this.status = "building";
+    try {
+      const result = await invoke<BuildResult>("build_project", { file });
+      this.show(result, joinPath(root, ""));
+      return result.success ? result : null;
+    } catch (error) {
+      this.fail(this.errorText(error));
+      return null;
+    }
+  }
+
+  private errorText(error: unknown): string {
     const t = i18n.t.build;
-    // Show "main.c" instead of "/home/ana/tp1/main.c" in the log.
-    const dir = sourcePath.slice(0, Math.max(sourcePath.lastIndexOf("/"), sourcePath.lastIndexOf("\\")) + 1);
+    if (error === COMPILER_NOT_FOUND) return t.compilerNotFound;
+    if (error === "no-sources") return t.noSources;
+    return String(error);
+  }
+
+  /** `dir` (ending in a separator) is cut from paths: "main.c" instead of "/home/ana/tp1/main.c". */
+  private show(result: BuildResult, dir: string) {
+    const t = i18n.t.build;
     const shorten = (text: string) => (dir ? text.replaceAll(dir, "") : text);
 
     this.status = result.success ? "succeeded" : "failed";

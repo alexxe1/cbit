@@ -71,7 +71,21 @@ function decorate(state: EditorState, diagnostics: Diagnostic[]): DecorationSet 
 const diagnosticsField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(decorations, tr) {
-    // Keep markers attached to their code while the user edits, until the next build.
+    if (tr.docChanged) {
+      // A message about a line the user just changed or deleted no longer applies.
+      const old = tr.startState.doc;
+      const touched: [number, number][] = [];
+      tr.changes.iterChangedRanges((fromA, toA) => {
+        let first = old.lineAt(fromA);
+        // Deleting whole lines starts at the end of the line above, which stays intact.
+        if (fromA < toA && fromA === first.to) first = old.lineAt(fromA + 1);
+        touched.push([first.from, old.lineAt(toA).to]);
+      });
+      decorations = decorations.update({
+        filter: (from, to) => !touched.some(([start, end]) => from <= end && to >= start),
+      });
+    }
+    // The rest follow their code until the next build.
     decorations = decorations.map(tr.changes);
     for (const effect of tr.effects) {
       if (effect.is(setDiagnostics)) decorations = decorate(tr.state, effect.value);
