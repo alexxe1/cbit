@@ -101,6 +101,13 @@ export const es: Translation = {
     built: "Compilado en {seconds} s",
     buildFailed: "Error de compilación",
     compilerMissing: "No se encontró gcc",
+    clangdStarting: "Iniciando clangd…",
+    clangdReady: "clangd",
+    clangdReadyHint: "Autocompletado, documentación y errores mientras escribes",
+    clangdMissing: "No se encontró clangd",
+    clangdMissingHint: "Sin clangd no hay autocompletado ni errores mientras escribes. Instálalo para tenerlos.",
+    clangdStopped: "clangd se detuvo",
+    clangdStoppedHint: "Cierra y vuelve a abrir tus archivos para reiniciarlo.",
     position: "Ln {line}, Col {column}",
   },
   build: {

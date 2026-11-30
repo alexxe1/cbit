@@ -153,8 +153,11 @@ const HIDDEN_CODES = new Set(["unused-includes", "missing-includes"]);
 
 /** clangd: completion, hover documentation, signature help and errors as you type. */
 class LanguageServer {
-  /** "unavailable" when clangd isn't installed: everything else keeps working without it. */
-  status = $state<"unknown" | "unavailable" | "off" | "starting" | "ready">("unknown");
+  /**
+   * "unavailable" when clangd isn't installed: everything else keeps working without it.
+   * "stopped" when it exited on its own; the next file opened starts a new one.
+   */
+  status = $state<"unknown" | "unavailable" | "off" | "starting" | "ready" | "stopped">("unknown");
   private client: LSPClient | null = null;
   private root: string | null = null;
   private host: LspHost | null = null;
@@ -251,7 +254,9 @@ class LanguageServer {
       this.unlisten.push(
         await listen<string>("lsp://message", (event) => handlers.forEach((handle) => handle(event.payload))),
         await listen("lsp://exit", () => {
-          if (this.client === client) this.status = "off";
+          if (this.client !== client) return;
+          this.stop();
+          this.status = "stopped";
         }),
       );
       await invoke("lsp_start", { root, compileCommandsDir: compileCommands });

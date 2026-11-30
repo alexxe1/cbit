@@ -3,6 +3,18 @@
   import { cursor } from "$lib/editor/cursor.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
   import { build } from "$lib/build/build.svelte";
+  import { languageServer } from "$lib/editor/languageServer.svelte";
+
+  const clangd = $derived.by(() => {
+    const t = i18n.t.status;
+    switch (languageServer.status) {
+      case "starting": return { text: t.clangdStarting, hint: t.clangdReadyHint };
+      case "ready": return { text: t.clangdReady, hint: t.clangdReadyHint };
+      case "unavailable": return { text: t.clangdMissing, hint: t.clangdMissingHint };
+      case "stopped": return { text: t.clangdStopped, hint: t.clangdStoppedHint, warning: true };
+      default: return null;
+    }
+  });
 
   const ENCODING_NAMES: Record<string, string> = {
     "utf-8": "UTF-8",
@@ -12,12 +24,17 @@
 </script>
 
 <footer class="status">
-  {#if build.compilerVersion === null}
-    <span class="missing">{i18n.t.status.compilerMissing}</span>
-  {:else}
-    <span>gcc {build.compilerVersion ?? ""}</span>
-  {/if}
-  <div class="right">
+  <div class="group">
+    {#if build.compilerVersion === null}
+      <span class="missing">{i18n.t.status.compilerMissing}</span>
+    {:else}
+      <span>gcc {build.compilerVersion ?? ""}</span>
+    {/if}
+    {#if clangd}
+      <span class:warning={clangd.warning} title={clangd.hint}>{clangd.text}</span>
+    {/if}
+  </div>
+  <div class="group">
     {#if workspace.activeId !== null}
       <span>{format(i18n.t.status.position, { line: cursor.line, column: cursor.column })}</span>
       <span>C</span>
@@ -41,7 +58,11 @@
     color: var(--error);
   }
 
-  .right {
+  .warning {
+    color: var(--warning);
+  }
+
+  .group {
     display: flex;
     align-items: center;
     gap: 18px;

@@ -101,6 +101,13 @@ export const en = {
     built: "Built in {seconds} s",
     buildFailed: "Build failed",
     compilerMissing: "gcc not found",
+    clangdStarting: "clangd starting…",
+    clangdReady: "clangd",
+    clangdReadyHint: "Completion, documentation and errors as you type",
+    clangdMissing: "clangd not found",
+    clangdMissingHint: "Without clangd there's no completion or errors as you type. Install it to get them.",
+    clangdStopped: "clangd stopped",
+    clangdStoppedHint: "Close and reopen your files to restart it.",
     position: "Ln {line}, Col {column}",
   },
   build: {
