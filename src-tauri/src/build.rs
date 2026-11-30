@@ -2,7 +2,6 @@ use crate::diagnostics::{self, Diagnostic};
 use serde::Serialize;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Instant;
 
 const COMPILER: &str = "gcc";
@@ -72,7 +71,7 @@ pub fn with_exe_extension(path: PathBuf) -> PathBuf {
 
 /// Runs gcc inside `dir`.
 pub fn gcc(dir: &Path, args: &[String]) -> Result<GccRun, String> {
-    let mut command = Command::new(COMPILER);
+    let mut command = crate::toolchain::background_command(COMPILER);
     // A localized gcc prints "aviso:" instead of "warning:", which would break parsing.
     command.args(args).current_dir(dir).env("LC_ALL", "C");
 
@@ -132,7 +131,7 @@ fn compiler_name(first_line: &str) -> Option<String> {
 /// None if there's no compiler (on macOS, also when the command line tools aren't installed).
 #[tauri::command]
 pub fn compiler_version() -> Option<String> {
-    let output = Command::new(COMPILER).arg("--version").output().ok()?;
+    let output = crate::toolchain::background_command(COMPILER).arg("--version").output().ok()?;
     if !output.status.success() {
         return None;
     }

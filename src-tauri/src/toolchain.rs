@@ -12,6 +12,22 @@ const TOOLCHAIN_DIR: &str = "toolchain";
 
 static BUNDLED_GCC: OnceLock<PathBuf> = OnceLock::new();
 
+/// A command for a tool that runs behind the scenes (gcc, clangd). On Windows a GUI app's
+/// console programs get a console window of their own unless told not to; clangd's stayed open
+/// and closing it by accident stopped clangd.
+pub fn background_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut command = Command::new(program);
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+    }
+    #[cfg(not(windows))]
+    Command::new(program)
+}
+
 fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
@@ -65,7 +81,7 @@ fn parse_include_dirs(verbose: &str) -> Vec<String> {
 /// the bundled MinGW's headers; it would look for Visual Studio's otherwise.
 fn fallback_flags_for(gcc: &Path) -> Vec<String> {
     let run = |args: &[&str]| -> Option<std::process::Output> {
-        Command::new(gcc).args(args).stdin(Stdio::null()).output().ok()
+        background_command(gcc).args(args).stdin(Stdio::null()).output().ok()
     };
     let Some(target) = run(&["-dumpmachine"]) else { return Vec::new() };
     let Some(verbose) = run(&["-xc", "-E", "-v", "-"]) else { return Vec::new() };

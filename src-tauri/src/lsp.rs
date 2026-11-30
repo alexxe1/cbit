@@ -4,7 +4,7 @@
 
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, State};
 
@@ -100,7 +100,7 @@ pub fn lsp_start(
     compile_commands_dir: Option<String>,
 ) -> Result<String, String> {
     let clangd = find_clangd().ok_or("clangd-not-found")?;
-    let mut command = Command::new(&clangd);
+    let mut command = crate::toolchain::background_command(&clangd);
     command.args(CLANGD_ARGS);
     if crate::toolchain::bundled_gcc().is_some() {
         command.arg(format!("--query-driver={}", crate::toolchain::gcc_for_clangd()));
@@ -155,6 +155,7 @@ pub fn clangd_available() -> bool {
 mod tests {
     use super::*;
     use std::io::Cursor;
+    use std::process::Command;
 
     #[test]
     fn messages_round_trip_through_the_framing() {
