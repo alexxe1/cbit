@@ -6,6 +6,7 @@
   import { newDialog } from "$lib/project/newDialog.svelte";
   import CodeEditor from "./CodeEditor.svelte";
   import ErrorPopup from "./ErrorPopup.svelte";
+  import RecentProjects from "./RecentProjects.svelte";
 
   function closeOnMiddleClick(event: MouseEvent, id: number) {
     if (event.button === 1) workspace.close(id);
@@ -107,6 +108,7 @@
           {i18n.t.editor.openFile}
           <kbd>Ctrl+O</kbd>
         </button>
+        <RecentProjects />
       </div>
     {/if}
   </div>
@@ -245,7 +247,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    width: 230px;
+    width: min(320px, 100%);
     padding: 8px 12px;
     border-radius: var(--radius-control);
   }

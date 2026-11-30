@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { message, open } from "@tauri-apps/plugin-dialog";
+import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { isWithinPath as isWithin, samePath, workspace } from "$lib/editor/workspace.svelte";
@@ -153,6 +154,25 @@ class ProjectState {
     }
   }
 
+  /**
+   * Gives the keyboard focus back to a row of the tree once it's redrawn. Needed after the
+   * inline name input closes: the focused element disappears and the tree stops responding.
+   */
+  async focusRow(path: string | null) {
+    await tick();
+    const rows = [...document.querySelectorAll<HTMLElement>(".tree [data-path]")];
+    const row = rows.find((r) => path !== null && samePath(r.dataset.path!, path)) ?? rows[0];
+    row?.focus();
+  }
+
+  /** Closes the inline name input without creating or renaming anything. */
+  cancelInput() {
+    const path = this.renaming ?? this.selected?.path ?? null;
+    this.renaming = null;
+    this.creating = null;
+    this.focusRow(path);
+  }
+
   /** Shows the inline name input inside the target folder. */
   startCreating(kind: "file" | "folder") {
     this.renaming = null;
@@ -176,7 +196,8 @@ class ProjectState {
     if (kind === "folder") this.expanded.add(path);
     this.select(path, kind === "folder");
     await this.refresh();
-    if (kind === "file") await workspace.openPath(path);
+    if (kind === "file") await workspace.openPath(path); // a new file is for typing in
+    else await this.focusRow(path);
     return null;
   }
 
@@ -191,6 +212,7 @@ class ProjectState {
     this.renaming = null;
     this.afterMove(path, newPath);
     await this.refresh();
+    await this.focusRow(newPath);
     return null;
   }
 

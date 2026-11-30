@@ -64,7 +64,7 @@
         indent={fileIndent}
         label={project.creating === "folder" ? i18n.t.sidebar.newFolder : i18n.t.sidebar.newFile}
         onsubmit={(name) => project.createEntry(name)}
-        oncancel={() => (project.creating = null)}
+        oncancel={() => project.cancelInput()}
       />
     </li>
   {/if}
@@ -81,7 +81,7 @@
           indent={fileIndent}
           label={i18n.t.sidebar.rename}
           onsubmit={(name) => project.rename(entry.path, name)}
-          oncancel={() => (project.renaming = null)}
+          oncancel={() => project.cancelInput()}
         />
       {:else}
         <button
