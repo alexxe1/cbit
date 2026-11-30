@@ -107,6 +107,7 @@ export const en = {
     succeededWithWarnings: "Build finished. Warnings: {count}.",
     failed: "Build failed (exit code {code}).",
     noSources: "The project has no .c files to build.",
+    outputLocked: "Couldn't replace {name}: it's probably still open. Close it (or another program using it) and build again.",
   },
   preferences: {
     title: "Preferences",

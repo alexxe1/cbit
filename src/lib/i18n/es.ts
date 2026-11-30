@@ -107,6 +107,7 @@ export const es: Translation = {
     succeededWithWarnings: "Compilación terminada. Avisos: {count}.",
     failed: "La compilación falló (código de salida {code}).",
     noSources: "El proyecto no tiene archivos .c para compilar.",
+    outputLocked: "No se pudo reemplazar {name}: probablemente sigue abierto. Hay que cerrarlo (o cerrar el programa que lo usa) y volver a compilar.",
   },
   preferences: {
     title: "Preferencias",

@@ -163,7 +163,12 @@ class Build {
     this.diagnostics = result.diagnostics;
     workspace.showDiagnostics(result.diagnostics);
 
-    if (!result.success) {
+    // The linker can't replace a program that's open (on Windows) or a read-only file.
+    const locked = /cannot open output file (.+?): Permission denied/.exec(result.output);
+    if (!result.success && locked) {
+      const name = locked[1].split(/[\\/]/).pop() ?? locked[1];
+      this.summary = { kind: "error", text: format(t.outputLocked, { name }) };
+    } else if (!result.success) {
       this.summary = { kind: "error", text: format(t.failed, { code: result.exitCode ?? "?" }) };
     } else if (this.warningCount > 0) {
       this.summary = { kind: "warning", text: format(t.succeededWithWarnings, { count: this.warningCount }) };
