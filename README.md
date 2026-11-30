@@ -1,4 +1,6 @@
-# cbit
+<p align="center"><img src="app-icon.svg" width="112" alt="cbit logo"></p>
+
+<h1 align="center">cbit</h1>
 
 A lightweight desktop IDE for learning C, made to replace Code::Blocks in university courses.
 Open a file or a project, press **Run** (F9), and your program runs in its own console window.
