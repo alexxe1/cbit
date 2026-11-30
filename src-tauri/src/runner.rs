@@ -202,7 +202,18 @@ mod tests {
         std::fs::copy(find_in_path("sleep").unwrap(), &program).unwrap();
         let program_path = program.to_string_lossy().into_owned();
 
-        let mut child = Command::new(&program).arg("30").spawn().unwrap();
+        // Other tests spawn processes in parallel; one may briefly inherit the copied file still
+        // open for writing, and Linux refuses to run it ("Text file busy"). Retry for that.
+        let mut child = (0..20)
+            .find_map(|_| match Command::new(&program).arg("30").spawn() {
+                Ok(child) => Some(child),
+                Err(e) if e.kind() == io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    None
+                }
+                Err(e) => panic!("{e}"),
+            })
+            .expect("the copied program stayed busy");
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert!(is_program_running(program_path.clone()));
 

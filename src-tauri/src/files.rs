@@ -1,16 +1,78 @@
+use encoding_rs::WINDOWS_1252;
+use serde::Serialize;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-#[tauri::command]
-pub fn read_text_file(path: String) -> Result<String, String> {
-    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-    String::from_utf8(bytes).map_err(|_| format!("{path} is not a UTF-8 text file"))
+const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
+
+/// A text file as the editor sees it: always "\n" line endings and UTF-8 in memory, plus what's
+/// needed to save it back the way it was.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextFile {
+    contents: String,
+    /// "utf-8", "utf-8-bom" or "windows-1252" (files written by Code::Blocks on Windows).
+    encoding: String,
+    /// Windows line endings (\r\n).
+    crlf: bool,
+}
+
+fn decode(bytes: Vec<u8>) -> TextFile {
+    let (text, encoding) = if let Some(rest) = bytes.strip_prefix(UTF8_BOM) {
+        (String::from_utf8_lossy(rest).into_owned(), "utf-8-bom")
+    } else {
+        match String::from_utf8(bytes) {
+            Ok(text) => (text, "utf-8"),
+            // Not UTF-8: almost always Windows-1252, which can decode any byte.
+            Err(error) => {
+                let bytes = error.into_bytes();
+                let (text, _) = WINDOWS_1252.decode_without_bom_handling(&bytes);
+                (text.into_owned(), "windows-1252")
+            }
+        }
+    };
+    TextFile {
+        crlf: text.contains("\r\n"),
+        contents: text.replace("\r\n", "\n"),
+        encoding: encoding.into(),
+    }
+}
+
+/// Returns the bytes to write and the encoding actually used: text that Windows-1252 can't
+/// represent (an emoji, say) is saved as UTF-8 rather than losing characters.
+fn encode(contents: &str, encoding: &str, crlf: bool) -> (Vec<u8>, &'static str) {
+    let text = if crlf { contents.replace('\n', "\r\n") } else { contents.to_string() };
+    match encoding {
+        "windows-1252" => {
+            let (bytes, _, lossy) = WINDOWS_1252.encode(&text);
+            if lossy {
+                (text.into_bytes(), "utf-8")
+            } else {
+                (bytes.into_owned(), "windows-1252")
+            }
+        }
+        "utf-8-bom" => ([UTF8_BOM, text.as_bytes()].concat(), "utf-8-bom"),
+        _ => (text.into_bytes(), "utf-8"),
+    }
 }
 
 #[tauri::command]
-pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    fs::write(&path, contents).map_err(|e| e.to_string())
+pub fn read_text_file(path: String) -> Result<TextFile, String> {
+    fs::read(&path).map(decode).map_err(|e| e.to_string())
+}
+
+/// Returns the encoding the file was saved with.
+#[tauri::command]
+pub fn write_text_file(
+    path: String,
+    contents: String,
+    encoding: String,
+    crlf: bool,
+) -> Result<String, String> {
+    let (bytes, used) = encode(&contents, &encoding, crlf);
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(used.into())
 }
 
 fn already_exists_or(e: std::io::Error) -> String {
@@ -126,8 +188,8 @@ mod tests {
         let path = temp_path("roundtrip.c");
         let contents = "int main(void) {\n    // ñandú\n    return 0;\n}\n".to_string();
 
-        write_text_file(path.clone(), contents.clone()).unwrap();
-        assert_eq!(read_text_file(path.clone()).unwrap(), contents);
+        write_text_file(path.clone(), contents.clone(), "utf-8".into(), false).unwrap();
+        assert_eq!(read_text_file(path.clone()).unwrap().contents, contents);
 
         fs::remove_file(path).unwrap();
     }
@@ -200,13 +262,13 @@ mod tests {
     fn create_does_not_overwrite() {
         let path = temp_path("create.c");
         create_text_file(path.clone()).unwrap();
-        write_text_file(path.clone(), "int x;".into()).unwrap();
+        write_text_file(path.clone(), "int x;".into(), "utf-8".into(), false).unwrap();
 
         assert_eq!(
             create_text_file(path.clone()).unwrap_err(),
             "already-exists"
         );
-        assert_eq!(read_text_file(path.clone()).unwrap(), "int x;");
+        assert_eq!(read_text_file(path.clone()).unwrap().contents, "int x;");
         fs::remove_file(path).unwrap();
     }
 
@@ -216,13 +278,33 @@ mod tests {
     }
 
     #[test]
-    fn reading_non_utf8_is_an_error() {
+    fn windows_1252_files_open_and_save_back_the_same() {
         let path = temp_path("latin1.c");
-        fs::write(&path, [0x2f, 0x2f, 0x20, 0xf1]).unwrap(); // "// ñ" in Latin-1
+        let original = b"// a\xf1o\r\nint x;\r\n"; // "// año" in Windows-1252, Windows line endings
+        fs::write(&path, original).unwrap();
 
-        let error = read_text_file(path.clone()).unwrap_err();
-        assert!(error.contains("UTF-8"));
+        let file = read_text_file(path.clone()).unwrap();
+        assert_eq!(file.contents, "// año\nint x;\n");
+        assert_eq!(file.encoding, "windows-1252");
+        assert!(file.crlf);
 
+        let used = write_text_file(path.clone(), file.contents, file.encoding, file.crlf).unwrap();
+        assert_eq!(used, "windows-1252");
+        assert_eq!(fs::read(&path).unwrap(), original);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn unencodable_text_falls_back_to_utf8() {
+        let (bytes, used) = encode("// 🙂", "windows-1252", false);
+        assert_eq!(used, "utf-8");
+        assert_eq!(bytes, "// 🙂".as_bytes());
+    }
+
+    #[test]
+    fn utf8_bom_is_kept() {
+        let file = decode([UTF8_BOM, b"int x;"].concat());
+        assert_eq!((file.contents.as_str(), file.encoding.as_str()), ("int x;", "utf-8-bom"));
+        assert_eq!(encode("int x;", "utf-8-bom", false).0, [UTF8_BOM, b"int x;"].concat());
     }
 }

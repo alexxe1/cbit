@@ -9,12 +9,19 @@ import { cursor } from "./cursor.svelte";
 import { createExtensions } from "./extensions";
 import { setDiagnostics, type Diagnostic } from "./diagnostics";
 
+/** "utf-8", "utf-8-bom" or "windows-1252"; files are saved back with the encoding they had. */
+export type Encoding = string;
+
 export type OpenDocument = {
   id: number;
   path: string | null; // null until an untitled file is saved
   name: string;
   dirty: boolean;
+  encoding: Encoding;
+  crlf: boolean;
 };
+
+type TextFile = { contents: string; encoding: Encoding; crlf: boolean };
 
 // Kept outside Svelte's reactivity: EditorState is large and immutable.
 type Session = {
@@ -87,7 +94,7 @@ class Workspace {
 
   newFile() {
     this.untitledCount += 1;
-    this.add(null, `untitled-${this.untitledCount}.c`, "");
+    this.add(null, `untitled-${this.untitledCount}.c`, { contents: "", encoding: "utf-8", crlf: false });
   }
 
   /** Opens a file, or switches to it if it's already open. Returns false if it couldn't be read. */
@@ -98,8 +105,8 @@ class Workspace {
       return true;
     }
     try {
-      const contents = await invoke<string>("read_text_file", { path });
-      this.add(path, fileName(path), contents);
+      const file = await invoke<TextFile>("read_text_file", { path });
+      this.add(path, fileName(path), file);
       return true;
     } catch (error) {
       await showError(`${format(i18n.t.dialogs.openError, { name: fileName(path) })}\n\n${error}`);
@@ -273,14 +280,14 @@ class Workspace {
     if (this.view) redo(this.view);
   }
 
-  private add(path: string | null, name: string, contents: string) {
+  private add(path: string | null, name: string, { contents, encoding, crlf }: TextFile) {
     const state = EditorState.create({
       doc: contents,
       extensions: createExtensions(name, this.listener),
     }).update({ effects: setDiagnostics.of(this.diagnosticsFor(path)) }).state;
     const id = this.nextId++;
     this.sessions.set(id, { state, saved: state.doc });
-    this.documents.push({ id, path, name, dirty: false });
+    this.documents.push({ id, path, name, dirty: false, encoding, crlf });
     this.activate(id);
   }
 
@@ -289,7 +296,12 @@ class Workspace {
     if (!state) return false;
 
     try {
-      await invoke("write_text_file", { path, contents: state.doc.toString() });
+      doc.encoding = await invoke<Encoding>("write_text_file", {
+        path,
+        contents: state.doc.toString(),
+        encoding: doc.encoding,
+        crlf: doc.crlf,
+      });
     } catch (error) {
       await showError(`${format(i18n.t.dialogs.saveError, { name: fileName(path) })}\n\n${error}`);
       return false;
