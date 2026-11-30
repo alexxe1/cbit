@@ -54,6 +54,8 @@ class Build {
     const t = i18n.t.run;
     const name = result.executable.split(/[\\/]/).pop() ?? result.executable;
     try {
+      // The new window replaces the ones from earlier runs, which only show old output now.
+      await invoke("stop_program", { executable: result.executable });
       await invoke("run_program", {
         executable: result.executable,
         finished: t.finished,

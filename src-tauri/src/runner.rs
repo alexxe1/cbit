@@ -4,6 +4,7 @@
 //!
 //! cbit's own executable doubles as the runner: `cbit --cbit-run <program> <finished> <press-enter>`.
 
+use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process::Command;
@@ -55,36 +56,61 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
-/// Processes running `executable`. The program runs inside a terminal cbit doesn't control,
-/// so it's found by its executable file instead of by a handle from when it was started.
-fn find_running(executable: &Path) -> Option<(System, Vec<Pid>)> {
+/// True for the command line of the runner that's running `program`:
+/// `cbit --cbit-run <program> <finished> <press-enter>`.
+fn is_runner_of(cmd: &[OsString], program: &Path) -> bool {
+    let runs = |arg: &OsString| Path::new(arg).canonicalize().is_ok_and(|path| path == program);
+    cmd.get(1).is_some_and(|arg| arg == RUN_FLAG) && cmd.get(2).is_some_and(runs)
+}
+
+struct Running {
+    system: System,
+    /// The program itself.
+    programs: Vec<Pid>,
+    /// Its runner, which keeps the terminal window open until Enter.
+    runners: Vec<Pid>,
+}
+
+/// The program runs inside a terminal cbit doesn't control, so its processes are found by their
+/// executable file (and the runner's by its command line) instead of by a handle from the launch.
+fn find_running(executable: &Path) -> Option<Running> {
     let target = executable.canonicalize().ok()?;
     let mut system = System::new().ok()?;
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+        ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::Always)
+            .with_cmd(UpdateKind::Always),
     );
-    let pids = system
-        .processes()
-        .iter()
-        .filter(|(_, process)| process.exe() == Some(target.as_path()))
-        .map(|(pid, _)| *pid)
-        .collect();
-    Some((system, pids))
+    let mut programs = Vec::new();
+    let mut runners = Vec::new();
+    for (pid, process) in system.processes() {
+        if process.exe() == Some(target.as_path()) {
+            programs.push(*pid);
+        } else if is_runner_of(process.cmd(), &target) {
+            runners.push(*pid);
+        }
+    }
+    Some(Running { system, programs, runners })
 }
 
+/// Whether the program itself is still running (a finished run waiting for Enter doesn't count).
 #[tauri::command]
 pub fn is_program_running(executable: String) -> bool {
-    find_running(Path::new(&executable)).is_some_and(|(_, pids)| !pids.is_empty())
+    find_running(Path::new(&executable)).is_some_and(|running| !running.programs.is_empty())
 }
 
-/// Stops every running copy of the program. Returns how many were stopped.
+/// Stops the program and closes its terminal windows. Returns how many processes were stopped.
 #[tauri::command]
 pub fn stop_program(executable: String) -> usize {
-    let Some((system, pids)) = find_running(Path::new(&executable)) else { return 0 };
-    pids.iter()
-        .filter(|pid| system.process(**pid).is_some_and(|process| process.kill()))
+    let Some(running) = find_running(Path::new(&executable)) else { return 0 };
+    // Runners first: once the program dies, they'd otherwise show "Process returned..." and wait.
+    running
+        .runners
+        .iter()
+        .chain(&running.programs)
+        .filter(|pid| running.system.process(**pid).is_some_and(|process| process.kill()))
         .count()
 }
 
@@ -190,6 +216,17 @@ mod tests {
     fn negative_exit_codes_show_as_unsigned_hex() {
         let text = finished_message("{hex}", -1, 0.0);
         assert_eq!(text, "0xFFFFFFFF");
+    }
+
+    #[test]
+    fn recognizes_the_runner_of_a_program() {
+        let program = std::env::current_exe().unwrap(); // any file that exists will do
+        let args = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
+        let path = program.to_string_lossy();
+
+        assert!(is_runner_of(&args(&["cbit", RUN_FLAG, &path, "done", "Enter"]), &program));
+        assert!(!is_runner_of(&args(&["cbit", &path]), &program));
+        assert!(!is_runner_of(&args(&["cbit", RUN_FLAG, "/some/other/program"]), &program));
     }
 
     #[cfg(target_os = "linux")]
