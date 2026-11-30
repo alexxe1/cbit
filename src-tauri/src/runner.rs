@@ -2,10 +2,10 @@
 //! after the program exits it prints the exit code and execution time and waits for Enter,
 //! so the window doesn't vanish before the student can read the output.
 //!
-//! cbit's own executable doubles as the runner: `cbit --cbit-run <program> <finished> <press-enter>`.
+//! cbit's own executable doubles as the runner: `cbit --cbit-run <program> <finished> <press-key>`.
 
 use std::ffi::OsString;
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -23,8 +23,8 @@ fn finished_message(template: &str, code: i32, seconds: f64) -> String {
 
 /// Entry point when cbit is started with RUN_FLAG. Returns the process exit code.
 pub fn run(args: &[String]) -> i32 {
-    let [program, finished, press_enter] = args else {
-        eprintln!("usage: cbit {RUN_FLAG} <program> <finished-message> <press-enter-message>");
+    let [program, finished, press_key] = args else {
+        eprintln!("usage: cbit {RUN_FLAG} <program> <finished-message> <press-key-message>");
         return 2;
     };
 
@@ -50,10 +50,48 @@ pub fn run(args: &[String]) -> i32 {
         "\n{}",
         finished_message(finished, code, started.elapsed().as_secs_f64())
     );
-    print!("{press_enter}");
+    print!("{press_key}");
     let _ = io::stdout().flush();
-    let _ = io::stdin().lock().read_line(&mut String::new());
+    wait_for_key();
     0
+}
+
+/// Waits for one key, like Code::Blocks' "Press any key to continue". Keys typed while the program
+/// ran (an extra Enter after the last scanf) are discarded first, or the window would close at once.
+fn wait_for_key() {
+    #[cfg(unix)]
+    unix_terminal::wait_for_key();
+    #[cfg(windows)]
+    windows_console::wait_for_key();
+    #[cfg(not(any(unix, windows)))]
+    let _ = io::stdin().read_line(&mut String::new());
+}
+
+#[cfg(unix)]
+mod unix_terminal {
+    use std::io::{self, Read};
+
+    pub fn wait_for_key() {
+        let fd = libc::STDIN_FILENO;
+        // SAFETY: termios is plain data, filled in by tcgetattr before it's used.
+        let mut original: libc::termios = unsafe { std::mem::zeroed() };
+        if unsafe { libc::tcgetattr(fd, &mut original) } != 0 {
+            let _ = io::stdin().read_line(&mut String::new()); // not a terminal
+            return;
+        }
+        // Without ICANON a read returns after one key instead of a whole line.
+        let mut single_key = original;
+        single_key.c_lflag &= !(libc::ICANON | libc::ECHO);
+        single_key.c_cc[libc::VMIN] = 1;
+        single_key.c_cc[libc::VTIME] = 0;
+        // SAFETY: standard-input file descriptor and termios structs that outlive the calls.
+        unsafe {
+            libc::tcsetattr(fd, libc::TCSANOW, &single_key);
+            libc::tcflush(fd, libc::TCIFLUSH);
+        }
+        let _ = io::stdin().read(&mut [0u8; 1]);
+        unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
+    }
 }
 
 /// True for the command line of the runner that's running `program`:
@@ -119,7 +157,7 @@ pub fn stop_program(executable: String) -> usize {
 pub fn run_program(
     executable: String,
     finished: String,
-    press_enter: String,
+    press_key: String,
 ) -> Result<(), String> {
     let runner = std::env::current_exe().map_err(|e| e.to_string())?;
     let runner_args = [
@@ -127,7 +165,7 @@ pub fn run_program(
         RUN_FLAG.to_string(),
         executable,
         finished,
-        press_enter,
+        press_key,
     ];
 
     let mut command = new_terminal(&runner_args)?;
@@ -215,7 +253,10 @@ fn new_terminal(_command_line: &[String]) -> Result<Command, String> {
 
 #[cfg(windows)]
 mod windows_console {
-    use windows_sys::Win32::System::Console::{AllocConsole, SetConsoleCP, SetConsoleOutputCP};
+    use windows_sys::Win32::System::Console::{
+        AllocConsole, FlushConsoleInputBuffer, GetStdHandle, INPUT_RECORD, KEY_EVENT, ReadConsoleInputW,
+        STD_INPUT_HANDLE, SetConsoleCP, SetConsoleOutputCP,
+    };
 
     const UTF8: u32 = 65001;
 
@@ -227,6 +268,23 @@ mod windows_console {
             // Source files are UTF-8, so printf("año") should show up right.
             SetConsoleOutputCP(UTF8);
             SetConsoleCP(UTF8);
+        }
+    }
+
+    /// Reads console events until a key goes down; mouse and focus events don't count.
+    pub fn wait_for_key() {
+        // SAFETY: Win32 console calls on this process's own input handle, with a record that
+        // ReadConsoleInputW fills in before it's read.
+        unsafe {
+            let input = GetStdHandle(STD_INPUT_HANDLE);
+            FlushConsoleInputBuffer(input);
+            let mut record: INPUT_RECORD = std::mem::zeroed();
+            let mut read = 0;
+            while ReadConsoleInputW(input, &mut record, 1, &mut read) != 0 {
+                if u32::from(record.EventType) == KEY_EVENT && record.Event.KeyEvent.bKeyDown != 0 {
+                    break;
+                }
+            }
         }
     }
 }

@@ -4,6 +4,14 @@ import { project } from "$lib/project/project.svelte";
 import { newDialog } from "$lib/project/newDialog.svelte";
 import { settings } from "$lib/settings/settings.svelte";
 import { preferences } from "$lib/settings/preferences.svelte";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+async function toggleFullscreen() {
+  if (!isTauri()) return;
+  const window = getCurrentWindow();
+  await window.setFullscreen(!(await window.isFullscreen()));
+}
 
 type Shortcut = {
   key: string;
@@ -31,6 +39,7 @@ const shortcuts: Shortcut[] = [
   { key: ",", ctrl: true, run: () => preferences.show() },
   { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
+  { key: "f11", run: toggleFullscreen },
 ];
 
 /** App-wide shortcuts. Ctrl also matches Cmd on macOS. Editing keys like Ctrl+Z belong to CodeMirror. */

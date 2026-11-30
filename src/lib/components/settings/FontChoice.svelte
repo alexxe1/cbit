@@ -31,19 +31,20 @@
   </div>
 </fieldset>
 
-<label class="ligatures">
-  <input
-    type="checkbox"
-    checked={settings.values.ligatures}
-    onchange={(e) => settings.set("ligatures", e.currentTarget.checked)}
-  />
-  <span>
-    {t.ligatures} <span class="example" aria-hidden="true">!= &lt;= -&gt;</span>
-    <span class="choice-hint">
-      {settings.values.codeFont === "jetbrains" ? t.ligaturesHint : t.ligaturesUnsupported}
+<!-- Only JetBrains Mono has ligatures; with the other fonts the option would do nothing. -->
+{#if settings.values.codeFont === "jetbrains"}
+  <label class="ligatures">
+    <input
+      type="checkbox"
+      checked={settings.values.ligatures}
+      onchange={(e) => settings.set("ligatures", e.currentTarget.checked)}
+    />
+    <span>
+      {t.ligatures} <span class="example" aria-hidden="true">!= &lt;= -&gt;</span>
+      <span class="choice-hint">{t.ligaturesHint}</span>
     </span>
-  </span>
-</label>
+  </label>
+{/if}
 
 <label class="size" for="code-size-{uid}">
   {t.size} <span class="value">{format(t.sizeValue, { size: settings.values.fontSize })}</span>

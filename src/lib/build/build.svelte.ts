@@ -60,7 +60,7 @@ class Build {
       await invoke("run_program", {
         executable: result.executable,
         finished: t.finished,
-        pressEnter: t.pressEnter,
+        pressKey: t.pressAnyKey,
       });
     } catch (error) {
       const reason =
