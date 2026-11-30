@@ -1,0 +1,250 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import {
+  LSPClient,
+  LSPPlugin,
+  Workspace,
+  hoverTooltips,
+  jumpToDefinitionKeymap,
+  serverCompletion,
+  signatureHelp,
+  type WorkspaceFile,
+} from "@codemirror/lsp-client";
+import { ChangeSet, type Extension, type Text, type TransactionSpec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
+import type { Diagnostic, Severity } from "./diagnostics";
+
+const C_LIKE = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i;
+
+export function pathToUri(path: string): string {
+  const unified = path.replace(/\\/g, "/");
+  const absolute = unified.startsWith("/") ? unified : `/${unified}`; // C:/x -> /C:/x
+  return "file://" + absolute.split("/").map(encodeURIComponent).join("/");
+}
+
+export function uriToPath(uri: string): string {
+  const path = decodeURIComponent(uri.replace(/^file:\/\//, ""));
+  return /^\/[A-Za-z]:/.test(path) ? path.slice(1) : path; // /C:/x -> C:/x
+}
+
+/** What the language server needs from the rest of the app. */
+export type LspHost = {
+  /** The latest text of an open document. */
+  getDoc(uri: string): Text | null;
+  /** The editor, if that document is the one showing. */
+  getView(uri: string): EditorView | null;
+  /** Applies an edit from the server (e.g. a rename) to an open document. */
+  applyUpdate(uri: string, update: TransactionSpec): void;
+  /** Opens a document in a tab, e.g. to jump to a definition in another file. */
+  display(uri: string): Promise<EditorView | null>;
+  showDiagnostics(path: string, diagnostics: Diagnostic[]): void;
+  /** The project folder a file belongs to (its own folder for single files). */
+  rootFor(path: string): string;
+  /** Writes compile_commands.json for that root, if it's a project; returns its folder. */
+  compileCommandsFor(root: string): Promise<string | null>;
+};
+
+type TrackedFile = WorkspaceFile & { doc: Text };
+
+/**
+ * cbit shows every tab in one editor and swaps its state, so the default workspace (one editor
+ * per file) would close and reopen files in clangd on every tab switch. This one keeps a file
+ * open in clangd for as long as its tab is open.
+ */
+class TabsWorkspace extends Workspace {
+  files: TrackedFile[] = [];
+
+  constructor(
+    client: LSPClient,
+    private host: LspHost,
+  ) {
+    super(client);
+  }
+
+  syncFiles() {
+    const updates = [];
+    for (const file of this.files) {
+      const view = this.host.getView(file.uri);
+      const plugin = view && LSPPlugin.get(view);
+      const latest = view ? view.state.doc : this.host.getDoc(file.uri);
+      if (!latest || latest.eq(file.doc)) {
+        plugin?.clear();
+        continue;
+      }
+      // The showing editor tracks exact changes; otherwise send the whole new text.
+      const changes =
+        plugin && !plugin.unsyncedChanges.empty && plugin.syncedDoc.eq(file.doc)
+          ? plugin.unsyncedChanges
+          : ChangeSet.of([{ from: 0, to: file.doc.length, insert: latest }], file.doc.length);
+      updates.push({ file, prevDoc: file.doc, changes });
+      file.doc = latest;
+      file.version++;
+      plugin?.clear();
+    }
+    return updates;
+  }
+
+  openFile(uri: string, languageId: string, view: EditorView) {
+    if (this.getFile(uri)) return; // switching back to a tab
+    const host = this.host;
+    const file: TrackedFile = { uri, languageId, version: 0, doc: view.state.doc, getView: () => host.getView(uri) };
+    this.files.push(file);
+    this.client.didOpen(file);
+  }
+
+  /** Called when the tab stops showing; the file stays open until its tab closes. */
+  closeFile() {
+    queueMicrotask(() => this.client.sync());
+  }
+
+  /** The tab was closed. */
+  release(uri: string) {
+    if (!this.getFile(uri)) return;
+    this.files = this.files.filter((file) => file.uri !== uri);
+    this.client.didClose(uri);
+  }
+
+  updateFile(uri: string, update: TransactionSpec) {
+    this.host.applyUpdate(uri, update);
+  }
+
+  displayFile(uri: string) {
+    return this.host.display(uri);
+  }
+}
+
+const SEVERITIES: Record<number, Severity> = { 1: "error", 2: "warning" };
+
+type LspDiagnostic = {
+  range: { start: { line: number; character: number } };
+  severity?: number;
+  code?: string | number;
+  message: string;
+};
+
+/** clangd's include-cleaner hints: noise for students still writing their first #includes. */
+const HIDDEN_CODES = new Set(["unused-includes", "missing-includes"]);
+
+/** clangd: completion, hover documentation, signature help and errors as you type. */
+class LanguageServer {
+  /** "unavailable" when clangd isn't installed: everything else keeps working without it. */
+  status = $state<"unknown" | "unavailable" | "off" | "starting" | "ready">("unknown");
+  private client: LSPClient | null = null;
+  private root: string | null = null;
+  private host: LspHost | null = null;
+  private unlisten: UnlistenFn[] = [];
+
+  setHost(host: LspHost) {
+    this.host = host;
+  }
+
+  /** Checks once, at startup, whether clangd is installed. */
+  async detect() {
+    if (!isTauri()) {
+      this.status = "unavailable";
+      return;
+    }
+    this.status = (await invoke<boolean>("clangd_available")) ? "off" : "unavailable";
+  }
+
+  /** Editor extension for a document; empty when clangd can't help with it. */
+  extensionFor(path: string | null, name: string): Extension {
+    if (!path || !C_LIKE.test(name) || this.status === "unavailable" || this.status === "unknown") return [];
+    const client = this.clientFor(path);
+    return client ? client.plugin(pathToUri(path), /\.[ch]$/i.test(name) ? "c" : "cpp") : [];
+  }
+
+  /** The tab with this file was closed. */
+  release(path: string) {
+    (this.client?.workspace as TabsWorkspace | undefined)?.release(pathToUri(path));
+  }
+
+  stop() {
+    this.client?.disconnect();
+    this.client = null;
+    this.root = null;
+    this.unlisten.forEach((stop) => stop());
+    this.unlisten = [];
+    if (this.status === "ready" || this.status === "starting") this.status = "off";
+    if (isTauri()) invoke("lsp_stop");
+  }
+
+  /** One clangd per project (or per folder, for single files); started on first use. */
+  private clientFor(path: string): LSPClient | null {
+    const host = this.host;
+    if (!host) return null;
+    const root = host.rootFor(path);
+    if (this.client && this.root === root) return this.client;
+
+    this.stop();
+    const client = new LSPClient({
+      workspace: (c) => new TabsWorkspace(c, host),
+      // Files clangd has no compile command for (headers, new files, single files) default to
+      // C++; in a C project that drags C++'s standard library into completion.
+      initializationOptions: { fallbackFlags: /\.[ch]$/i.test(path) ? ["-xc"] : [] },
+      extensions: [
+        serverCompletion({ override: true }),
+        hoverTooltips(),
+        signatureHelp(),
+        keymap.of(jumpToDefinitionKeymap),
+      ],
+      notificationHandlers: {
+        "textDocument/publishDiagnostics": (_client, params: { uri: string; diagnostics: LspDiagnostic[] }) => {
+          host.showDiagnostics(
+            uriToPath(params.uri),
+            params.diagnostics
+              .filter((d) => !HIDDEN_CODES.has(String(d.code)))
+              .map((d) => ({
+                file: uriToPath(params.uri),
+                line: d.range.start.line + 1,
+                column: d.range.start.character + 1,
+                severity: SEVERITIES[d.severity ?? 1] ?? "note",
+                // cbit doesn't offer clangd's quick fixes (yet), so don't promise them.
+                message: d.message.replace(/ \(fix available\)$/, ""),
+                outputLine: -1,
+              })),
+          );
+          return true;
+        },
+      },
+    });
+    this.client = client;
+    this.root = root;
+    this.start(client, root);
+    return client;
+  }
+
+  private async start(client: LSPClient, root: string) {
+    this.status = "starting";
+    try {
+      const compileCommands = await this.host!.compileCommandsFor(root);
+      if (this.client !== client) return; // replaced while starting
+
+      const handlers = new Set<(message: string) => void>();
+      this.unlisten.push(
+        await listen<string>("lsp://message", (event) => handlers.forEach((handle) => handle(event.payload))),
+        await listen("lsp://exit", () => {
+          if (this.client === client) this.status = "off";
+        }),
+      );
+      await invoke("lsp_start", { root, compileCommandsDir: compileCommands });
+      if (this.client !== client) return;
+
+      client.connect({
+        send: (message) => {
+          invoke("lsp_send", { message }).catch(() => {});
+        },
+        subscribe: (handler) => handlers.add(handler),
+        unsubscribe: (handler) => handlers.delete(handler),
+      });
+      await client.initializing;
+      if (this.client === client) this.status = "ready";
+    } catch (error) {
+      if (this.client !== client) return;
+      this.status = error === "clangd-not-found" ? "unavailable" : "off";
+      console.warn("clangd didn't start:", error);
+    }
+  }
+}
+
+export const languageServer = new LanguageServer();

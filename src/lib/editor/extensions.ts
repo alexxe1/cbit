@@ -9,7 +9,8 @@ import { diagnosticsExtension } from "./diagnostics";
 
 const C_LIKE = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i;
 
-export function createExtensions(fileName: string, listener: Extension): Extension[] {
+/** `languageServer` is clangd's extension for this file (empty when clangd isn't running). */
+export function createExtensions(fileName: string, listener: Extension, languageServer: Extension = []): Extension[] {
   return [
     basicSetup,
     keymap.of(tabKeymap),
@@ -18,6 +19,7 @@ export function createExtensions(fileName: string, listener: Extension): Extensi
     indentUnit.of("    "),
     cbitEditorTheme,
     diagnosticsExtension,
+    languageServer,
     listener,
   ];
 }

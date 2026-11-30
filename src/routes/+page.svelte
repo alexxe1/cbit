@@ -17,6 +17,23 @@
   import { project } from "$lib/project/project.svelte";
   import { settings } from "$lib/settings/settings.svelte";
   import { loadUserExtensions } from "$lib/settings/extensions";
+  import { languageServer, uriToPath } from "$lib/editor/languageServer.svelte";
+  import { samePath } from "$lib/editor/workspace.svelte";
+  import { parentDir } from "$lib/project/project.svelte";
+  import { invoke } from "@tauri-apps/api/core";
+
+  languageServer.setHost({
+    getDoc: (uri) => workspace.textOf(uriToPath(uri)),
+    getView: (uri) => workspace.viewOf(uriToPath(uri)),
+    applyUpdate: (uri, update) => workspace.applyToFile(uriToPath(uri), update),
+    display: async (uri) => ((await workspace.openPath(uriToPath(uri))) ? workspace.viewOf(uriToPath(uri)) : null),
+    showDiagnostics: (path, diagnostics) => workspace.showLiveDiagnostics(path, diagnostics),
+    rootFor: (path) => (project.current && project.contains(path) ? project.current.root : parentDir(path)),
+    compileCommandsFor: async (root) =>
+      project.current && samePath(root, project.current.root)
+        ? invoke<string>("compile_commands", { file: project.current.file })
+        : null,
+  });
 
   // The webview's own menu (reload, inspect...) makes no sense in an app. The editor and text
   // fields keep it for now, for copy and paste.
@@ -41,7 +58,7 @@
       console.warn("Couldn't load user themes and languages:", error);
     }
     try {
-      await settings.load();
+      await Promise.all([settings.load(), languageServer.detect()]);
     } finally {
       hideLoadingScreen();
     }

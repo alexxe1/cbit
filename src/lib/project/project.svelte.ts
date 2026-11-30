@@ -5,6 +5,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { isWithinPath as isWithin, samePath, workspace } from "$lib/editor/workspace.svelte";
 import { settings } from "$lib/settings/settings.svelte";
+import { languageServer } from "$lib/editor/languageServer.svelte";
 
 export type Project = { file: string; root: string; name: string };
 
@@ -113,6 +114,7 @@ class ProjectState {
     this.selected = null;
     this.clipboard = null;
     settings.set("lastProject", null);
+    languageServer.stop();
     return true;
   }
 

@@ -62,6 +62,27 @@ const editorTheme = EditorView.theme({
     backgroundColor: "var(--bg)",
     color: "var(--text)",
     border: "1px solid var(--border)",
+    borderRadius: "var(--radius-control)",
+  },
+  // clangd's documentation (hover and completion details).
+  ".cm-tooltip-hover, .cm-completionInfo": {
+    maxWidth: "min(520px, 80vw)",
+    padding: "6px 10px",
+    fontFamily: "var(--font)",
+    fontSize: "13px",
+    lineHeight: "1.5",
+  },
+  ".cm-tooltip hr": {
+    border: "none",
+    borderTop: "1px solid var(--border)",
+    margin: "6px 0",
+  },
+  ".cm-tooltip code, .cm-tooltip pre": {
+    fontFamily: "var(--font-mono)",
+  },
+  ".cm-lsp-documentation ul": {
+    margin: "2px 0",
+    paddingLeft: "18px",
   },
   ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
     backgroundColor: "var(--active)",

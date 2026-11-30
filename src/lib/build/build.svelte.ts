@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { workspace } from "$lib/editor/workspace.svelte";
+import { languageServer } from "$lib/editor/languageServer.svelte";
 import type { Diagnostic } from "$lib/editor/diagnostics";
 import { bottomPanel } from "$lib/panel.svelte";
 import { joinPath, project } from "$lib/project/project.svelte";
@@ -163,7 +164,8 @@ class Build {
     this.command = shorten(result.command);
     this.output = shorten(result.output.trimEnd());
     this.diagnostics = result.diagnostics;
-    workspace.showDiagnostics(result.diagnostics);
+    // With clangd running, the editor already shows errors as you type; gcc's go to Problems.
+    if (languageServer.status !== "ready") workspace.showDiagnostics(result.diagnostics);
 
     // The linker can't replace a program that's open (on Windows) or a read-only file.
     const locked = /cannot open output file (.+?): Permission denied/.exec(result.output);

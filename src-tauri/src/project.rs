@@ -293,6 +293,35 @@ fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
     Ok(BuildResult::from_runs(runs, earlier_output, &root, executable, started))
 }
 
+/// Writes bin/compile_commands.json so clangd analyses each file with the project's flags.
+/// Returns the folder it's in, for clangd's --compile-commands-dir.
+fn write_compile_commands(file: &Path) -> Result<PathBuf, String> {
+    let (project, root) = load(file)?;
+    let mut arguments = vec!["gcc".to_string(), "-I.".into()];
+    arguments.extend(project.build.flags);
+
+    let entries: Vec<serde_json::Value> = source_files(&root)
+        .iter()
+        .map(|source| {
+            let source = source.to_string_lossy().into_owned();
+            let mut args = arguments.clone();
+            args.extend(["-c".into(), source.clone()]);
+            serde_json::json!({ "directory": root, "file": source, "arguments": args })
+        })
+        .collect();
+
+    let dir = root.join(OUTPUT_DIR);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&entries).map_err(|e| e.to_string())?;
+    fs::write(dir.join("compile_commands.json"), json).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+#[tauri::command]
+pub fn compile_commands(file: String) -> Result<String, String> {
+    write_compile_commands(Path::new(&file)).map(|dir| dir.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 pub fn create_project(parent: String, name: String) -> Result<Project, String> {
     create(Path::new(&parent), &name)
@@ -441,6 +470,25 @@ mod tests {
         assert!(after_header.command.lines().last().unwrap().contains("-o bin/tp1"));
 
         assert_eq!(compiled(&compile(file, true).unwrap()), 3); // rebuild everything
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn compile_commands_use_the_project_flags() {
+        let parent = temp_dir("ccdb");
+        let project = create(&parent, "tp1").unwrap();
+        let root = PathBuf::from(&project.root);
+        fs::create_dir_all(root.join("lib")).unwrap();
+        fs::write(root.join("lib/lista.c"), "").unwrap();
+
+        let dir = write_compile_commands(Path::new(&project.file)).unwrap();
+        let entries: Vec<serde_json::Value> =
+            serde_json::from_str(&fs::read_to_string(dir.join("compile_commands.json")).unwrap()).unwrap();
+
+        let files: Vec<&str> = entries.iter().map(|e| e["file"].as_str().unwrap()).collect();
+        assert_eq!(files, ["lib/lista.c", "main.c"]);
+        let args = entries[1]["arguments"].as_array().unwrap();
+        assert!(args.iter().any(|a| a == "-Wall") && args.iter().any(|a| a == "-I."));
         fs::remove_dir_all(parent).unwrap();
     }
 

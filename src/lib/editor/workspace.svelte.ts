@@ -2,12 +2,13 @@ import { tick } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 import { message, save } from "@tauri-apps/plugin-dialog";
 import { redo, undo } from "@codemirror/commands";
-import { EditorState, type Text } from "@codemirror/state";
+import { EditorState, type Text, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { cursor } from "./cursor.svelte";
 import { createExtensions } from "./extensions";
 import { setDiagnostics, type Diagnostic } from "./diagnostics";
+import { languageServer } from "./languageServer.svelte";
 
 /** "utf-8", "utf-8-bom" or "windows-1252"; files are saved back with the encoding they had. */
 export type Encoding = string;
@@ -133,15 +134,41 @@ class Workspace {
   /** Shows the latest build's diagnostics in every open file. */
   showDiagnostics(diagnostics: Diagnostic[]) {
     this.diagnostics = diagnostics;
-    this.storeActiveState();
     for (const doc of this.documents) {
-      const effects = setDiagnostics.of(this.diagnosticsFor(doc.path));
-      if (doc.id === this.activeId && this.view) {
-        this.view.dispatch({ effects });
-      } else {
-        const session = this.sessions.get(doc.id);
-        if (session) session.state = session.state.update({ effects }).state;
-      }
+      this.applyToDocument(doc.id, { effects: setDiagnostics.of(this.diagnosticsFor(doc.path)) });
+    }
+  }
+
+  /** clangd's errors for one file, as the user types. */
+  showLiveDiagnostics(path: string, diagnostics: Diagnostic[]) {
+    const doc = this.findByPath(path);
+    if (doc) this.applyToDocument(doc.id, { effects: setDiagnostics.of(diagnostics) });
+  }
+
+  /** The latest text of an open file (for clangd). */
+  textOf(path: string): Text | null {
+    const doc = this.findByPath(path);
+    return doc ? (this.currentState(doc.id)?.doc ?? null) : null;
+  }
+
+  /** The editor, if this file is the one showing. */
+  viewOf(path: string): EditorView | null {
+    const doc = this.findByPath(path);
+    return doc && doc.id === this.activeId ? this.view : null;
+  }
+
+  /** Applies a change from outside the editor (e.g. clangd) to an open file. */
+  applyToFile(path: string, update: TransactionSpec) {
+    const doc = this.findByPath(path);
+    if (doc) this.applyToDocument(doc.id, update);
+  }
+
+  private applyToDocument(id: number, update: TransactionSpec) {
+    if (id === this.activeId && this.view) {
+      this.view.dispatch(update);
+    } else {
+      const session = this.sessions.get(id);
+      if (session) session.state = session.state.update(update).state;
     }
   }
 
@@ -171,7 +198,6 @@ class Workspace {
     return true;
   }
 
-  /** Closes every tab after asking about unsaved changes. Returns false if cancelled. */
   /** After a file or folder moved on disk, points the affected tabs at the new paths. */
   renamePaths(oldPath: string, newPath: string) {
     for (const doc of this.documents) {
@@ -185,9 +211,7 @@ class Workspace {
   forget(path: string) {
     const gone = this.documents.filter((d) => d.path && isWithinPath(d.path, path));
     for (const doc of gone) {
-      const index = this.documents.findIndex((d) => d.id === doc.id);
-      this.documents.splice(index, 1);
-      this.sessions.delete(doc.id);
+      this.remove(doc);
     }
     if (this.activeId !== null && !this.find(this.activeId)) {
       this.activeId = null;
@@ -195,10 +219,10 @@ class Workspace {
     }
   }
 
+  /** Closes every tab after asking about unsaved changes. Returns false if cancelled. */
   async closeAll(): Promise<boolean> {
     if (!(await this.confirmQuit())) return false;
-    this.documents.length = 0;
-    this.sessions.clear();
+    for (const doc of [...this.documents]) this.remove(doc);
     this.activeId = null;
     return true;
   }
@@ -223,8 +247,7 @@ class Workspace {
     }
 
     const index = this.documents.findIndex((d) => d.id === doc.id);
-    this.documents.splice(index, 1);
-    this.sessions.delete(doc.id);
+    this.remove(doc);
 
     if (this.activeId === doc.id) {
       this.activeId = null;
@@ -291,7 +314,7 @@ class Workspace {
   ) {
     const state = EditorState.create({
       doc: contents,
-      extensions: createExtensions(name, this.listener),
+      extensions: createExtensions(name, this.listener, languageServer.extensionFor(path, name)),
     }).update({ effects: setDiagnostics.of(this.diagnosticsFor(path)) }).state;
     const id = this.nextId++;
     this.sessions.set(id, { state, saved: state.doc });
@@ -339,6 +362,14 @@ class Workspace {
     const line = state.doc.lineAt(head);
     cursor.line = line.number;
     cursor.column = head - line.from + 1;
+  }
+
+  /** Drops a tab's document (and tells clangd the file is closed). */
+  private remove(doc: OpenDocument) {
+    const index = this.documents.findIndex((d) => d.id === doc.id);
+    if (index !== -1) this.documents.splice(index, 1);
+    this.sessions.delete(doc.id);
+    if (doc.path) languageServer.release(doc.path);
   }
 
   private diagnosticsFor(path: string | null): Diagnostic[] {

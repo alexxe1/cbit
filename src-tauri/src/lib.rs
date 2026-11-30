@@ -2,12 +2,14 @@ mod build;
 mod diagnostics;
 mod extensions;
 mod files;
+mod lsp;
 mod project;
 pub mod runner;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(lsp::LspState::default())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -30,7 +32,12 @@ pub fn run() {
             project::open_project,
             project::list_project_files,
             project::build_project,
-            extensions::user_extensions
+            project::compile_commands,
+            extensions::user_extensions,
+            lsp::lsp_start,
+            lsp::lsp_send,
+            lsp::lsp_stop,
+            lsp::clangd_available
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
