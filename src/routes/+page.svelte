@@ -8,6 +8,7 @@
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import WelcomeDialog from "$lib/components/WelcomeDialog.svelte";
   import PreferencesDialog from "$lib/components/PreferencesDialog.svelte";
+  import ProjectSettingsDialog from "$lib/components/ProjectSettingsDialog.svelte";
   import { onMount } from "svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -110,6 +111,7 @@
 <ContextMenu />
 <WelcomeDialog />
 <PreferencesDialog />
+<ProjectSettingsDialog />
 
 <style>
   .app {

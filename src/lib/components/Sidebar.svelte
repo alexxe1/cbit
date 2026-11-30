@@ -5,6 +5,7 @@
   import { parentDir, project } from "$lib/project/project.svelte";
   import { treeDrag } from "$lib/project/treeDrag.svelte";
   import { newDialog } from "$lib/project/newDialog.svelte";
+  import { projectSettings } from "$lib/project/projectSettings.svelte";
   import { contextMenu } from "$lib/contextMenu.svelte";
   import { samePath, workspace } from "$lib/editor/workspace.svelte";
   import FileTree from "./FileTree.svelte";
@@ -24,7 +25,7 @@
       { label: t.openProject, run: () => project.openDialog(true) },
       { label: t.newProject, run: () => newDialog.show("project") },
       "separator",
-      { label: t.editProjectFile, run: () => workspace.openPath(project.current!.file) },
+      { label: t.projectSettings, run: () => projectSettings.show() },
       { label: t.closeProject, run: () => project.close() },
     ]);
   }

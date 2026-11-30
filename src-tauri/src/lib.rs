@@ -34,6 +34,8 @@ pub fn run() {
             project::build_project,
             project::compile_commands,
             project::compilation_database_changes,
+            project::read_project_settings,
+            project::write_project_settings,
             extensions::user_extensions,
             lsp::lsp_start,
             lsp::lsp_send,

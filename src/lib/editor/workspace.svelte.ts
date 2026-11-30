@@ -157,6 +157,21 @@ class Workspace {
     return doc && doc.id === this.activeId ? this.view : null;
   }
 
+  /** cbit itself rewrote this file (e.g. the project settings): show the new text, if it's open. */
+  async reloadFromDisk(path: string) {
+    const doc = this.findByPath(path);
+    const state = doc && this.currentState(doc.id);
+    if (!doc || !state) return;
+    const file = await invoke<TextFile>("read_text_file", { path });
+    this.applyToDocument(doc.id, { changes: { from: 0, to: state.doc.length, insert: file.contents } });
+    this.sessions.get(doc.id)!.saved = this.currentState(doc.id)!.doc;
+    doc.dirty = false;
+  }
+
+  isDirty(path: string): boolean {
+    return this.findByPath(path)?.dirty ?? false;
+  }
+
   /** Applies a change from outside the editor (e.g. clangd) to an open file. */
   applyToFile(path: string, update: TransactionSpec) {
     const doc = this.findByPath(path);

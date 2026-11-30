@@ -360,6 +360,71 @@ pub fn compilation_database_changes(file: String) -> Result<serde_json::Value, S
     Ok(serde_json::Value::Object(changes))
 }
 
+/// What the project settings dialog edits.
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSettings {
+    name: String,
+    flags: Vec<String>,
+    libs: Vec<String>,
+    include_dirs: Vec<String>,
+}
+
+fn is_valid_lib(lib: &str) -> bool {
+    !lib.is_empty() && !lib.starts_with('-') && lib.chars().all(|c| c.is_ascii_alphanumeric() || "_-+.".contains(c))
+}
+
+/// Relative to the project, inside it: "app", "lib/include".
+fn is_valid_include_dir(dir: &str) -> bool {
+    let path = Path::new(dir);
+    !dir.is_empty() && path.is_relative() && path.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
+fn string_array(items: &[String]) -> toml_edit::Item {
+    toml_edit::value(items.iter().map(String::as_str).collect::<toml_edit::Array>())
+}
+
+/// Rewrites only the settings' values, so the user's comments and layout in the file survive.
+fn save_settings(file: &Path, settings: &ProjectSettings) -> Result<(), String> {
+    if !is_valid_name(&settings.name) {
+        return Err("invalid-name".into());
+    }
+    if let Some(lib) = settings.libs.iter().find(|lib| !is_valid_lib(lib)) {
+        return Err(format!("invalid-lib: {lib}"));
+    }
+    if let Some(dir) = settings.include_dirs.iter().find(|dir| !is_valid_include_dir(dir)) {
+        return Err(format!("invalid-include-dir: {dir}"));
+    }
+
+    let text = fs::read_to_string(file).map_err(|e| e.to_string())?;
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("invalid-project: {e}"))?;
+    doc["name"] = toml_edit::value(settings.name.trim());
+    if !doc.contains_table("build") {
+        doc["build"] = toml_edit::table();
+    }
+    let build = &mut doc["build"];
+    build["flags"] = string_array(&settings.flags);
+    build["libs"] = string_array(&settings.libs);
+    build["include_dirs"] = string_array(&settings.include_dirs);
+    fs::write(file, doc.to_string()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn read_project_settings(file: String) -> Result<ProjectSettings, String> {
+    let (project, _) = load(Path::new(&file))?;
+    Ok(ProjectSettings {
+        name: project.name,
+        flags: project.build.flags,
+        libs: project.build.libs,
+        include_dirs: project.build.include_dirs,
+    })
+}
+
+#[tauri::command]
+pub fn write_project_settings(file: String, settings: ProjectSettings) -> Result<(), String> {
+    save_settings(Path::new(&file), &settings)
+}
+
 #[tauri::command]
 pub fn create_project(parent: String, name: String) -> Result<Project, String> {
     create(Path::new(&parent), &name)
@@ -533,6 +598,67 @@ mod tests {
 
         let dir = write_compile_commands(file).unwrap();
         assert!(fs::read_to_string(dir.join("compile_commands.json")).unwrap().contains("\"-Iapp\""));
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn saving_settings_keeps_comments() {
+        let parent = temp_dir("settings");
+        let project = create(&parent, "tp1").unwrap();
+        let file = Path::new(&project.file);
+        let settings = ProjectSettings {
+            name: "tp2".into(),
+            flags: vec!["-Wall".into(), "-std=c11".into()],
+            libs: vec![],
+            include_dirs: vec!["app".into(), "lib/include".into()],
+        };
+        save_settings(file, &settings).unwrap();
+
+        assert_eq!(read_project_settings(project.file.clone()).unwrap(), settings);
+        let text = fs::read_to_string(file).unwrap();
+        assert!(
+            text.contains("# Options passed to gcc\nflags = [\"-Wall\", \"-std=c11\"]"),
+            "{text}"
+        );
+        assert!(text.contains("# Extra folders"));
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn settings_are_validated_before_saving() {
+        let parent = temp_dir("settings-invalid");
+        let project = create(&parent, "tp1").unwrap();
+        let file = Path::new(&project.file);
+        let valid = || ProjectSettings {
+            name: "tp1".into(),
+            flags: vec![],
+            libs: vec!["m".into()],
+            include_dirs: vec![],
+        };
+
+        let outside = ProjectSettings {
+            include_dirs: vec!["../other".into()],
+            ..valid()
+        };
+        assert!(save_settings(file, &outside)
+            .unwrap_err()
+            .starts_with("invalid-include-dir"));
+        let absolute = ProjectSettings {
+            include_dirs: vec!["/usr/include".into()],
+            ..valid()
+        };
+        assert!(save_settings(file, &absolute).is_err());
+        let lib = ProjectSettings {
+            libs: vec!["-lm".into()],
+            ..valid()
+        };
+        assert!(save_settings(file, &lib).is_err());
+        let name = ProjectSettings {
+            name: "a/b".into(),
+            ..valid()
+        };
+        assert_eq!(save_settings(file, &name).unwrap_err(), "invalid-name");
+        assert!(save_settings(file, &valid()).is_ok());
         fs::remove_dir_all(parent).unwrap();
     }
 
