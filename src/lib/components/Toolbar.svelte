@@ -113,8 +113,14 @@
     >
       <RefreshCw size={15} strokeWidth={1.75} />
     </button>
-    <button class="segment icon-only" title={t.stop} aria-label={t.stop} onclick={() => build.stop()}>
-      <Square size={13} strokeWidth={2} />
+    <button
+      class="segment icon-only stop"
+      class:running={build.running}
+      title={build.running ? t.stopRunning : t.stop}
+      aria-label={build.running ? t.stopRunning : t.stop}
+      onclick={() => build.stop()}
+    >
+      <Square size={13} strokeWidth={2} fill={build.running ? "currentColor" : "none"} />
     </button>
   </div>
 
@@ -206,6 +212,13 @@
   .segment:hover {
     color: var(--text);
     background: var(--hover);
+  }
+
+  /* Only lights up while there's something to stop. */
+  .stop.running,
+  .stop.running:hover {
+    color: var(--error);
+    background: color-mix(in srgb, var(--error) 14%, transparent);
   }
 
   .build-status {

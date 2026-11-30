@@ -26,6 +26,9 @@ export type Summary = { kind: "success" | "warning" | "error"; text: string };
 
 const COMPILER_NOT_FOUND = "compiler-not-found";
 
+const WATCH_INTERVAL_MS = 1000;
+const STARTUP_GRACE_MS = 3000;
+
 class Build {
   status = $state<BuildStatus>("idle");
   durationMs = $state(0);
@@ -42,6 +45,9 @@ class Build {
   compilerVersion = $state<string | null | undefined>(undefined);
   /** The program from the last build: what Stop closes and what a rebuild would overwrite. */
   private executable: string | null = null;
+  /** Whether the program from the last Run is still running (it waiting for a key doesn't count). */
+  running = $state(false);
+  private watch = 0;
 
   async detectCompiler() {
     this.compilerVersion = await invoke<string | null>("compiler_version");
@@ -62,6 +68,7 @@ class Build {
         finished: t.finished,
         pressKey: t.pressAnyKey,
       });
+      this.watchProgram(result.executable);
     } catch (error) {
       const reason =
         error === "no-terminal" ? t.noTerminal : error === "unsupported" ? t.unsupported : String(error);
@@ -71,7 +78,23 @@ class Build {
 
   /** Closes the program from the last build if it's still running. */
   async stop() {
+    this.watch++;
+    this.running = false;
     if (this.executable) await invoke("stop_program", { executable: this.executable });
+  }
+
+  /** The program runs in a terminal cbit doesn't control, so it checks on it every second. */
+  private async watchProgram(executable: string) {
+    const watch = ++this.watch;
+    const started = Date.now();
+    this.running = true;
+    while (watch === this.watch) {
+      await new Promise((resolve) => setTimeout(resolve, WATCH_INTERVAL_MS));
+      const running = await invoke<boolean>("is_program_running", { executable });
+      // The terminal takes a moment to open and start the program.
+      if (!running && Date.now() - started > STARTUP_GRACE_MS) break;
+    }
+    if (watch === this.watch) this.running = false;
   }
 
   /**
