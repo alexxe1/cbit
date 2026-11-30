@@ -6,19 +6,29 @@ import { themes } from "$lib/themes/themes.svelte";
 /** How compiler errors are shown in the editor. */
 export type ErrorDisplay = "inline" | "panel" | "popup";
 
-export type CodeFont = "atkinson" | "jetbrains" | "system";
+/** "custom" is a font installed on the system, named by the `customFont` setting. */
+export type CodeFont = "atkinson" | "jetbrains" | "system" | "custom";
 
-export const CODE_FONTS: Record<CodeFont, string> = {
+export const CODE_FONTS: Record<Exclude<CodeFont, "custom">, string> = {
   atkinson: '"Atkinson Hyperlegible Mono", monospace',
   jetbrains: '"JetBrains Mono", monospace',
   system: 'ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace',
 };
+
+/** The CSS font-family for a code font; an installed font falls back to the system's. */
+export function codeFontStack(font: CodeFont, customFont: string): string {
+  if (font !== "custom") return CODE_FONTS[font] ?? CODE_FONTS.atkinson;
+  if (!customFont) return CODE_FONTS.system;
+  return `"${customFont.replace(/["\\]/g, "")}", ${CODE_FONTS.system}`;
+}
 
 export type Settings = {
   theme: string;
   language: string;
   fontSize: number;
   codeFont: CodeFont;
+  /** Family name of the installed font used when `codeFont` is "custom". */
+  customFont: string;
   /** Programming ligatures (!= drawn as ≠), in fonts that have them. */
   ligatures: boolean;
   errorDisplay: ErrorDisplay;
@@ -37,6 +47,7 @@ const DEFAULTS: Settings = {
   language: "en",
   fontSize: FONT_SIZE.default,
   codeFont: "atkinson",
+  customFont: "",
   // Off by default: a beginner who sees ≠ may not know to type !=.
   ligatures: false,
   errorDisplay: "inline",
@@ -46,7 +57,7 @@ const DEFAULTS: Settings = {
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
-  codeFont: Object.keys(CODE_FONTS),
+  codeFont: [...Object.keys(CODE_FONTS), "custom"],
   errorDisplay: ["inline", "panel", "popup"],
 };
 
@@ -100,12 +111,12 @@ class SettingsState {
   }
 
   private apply() {
-    const { theme, language, fontSize, codeFont, ligatures, errorDisplay } = this.values;
+    const { theme, language, fontSize, codeFont, customFont, ligatures, errorDisplay } = this.values;
     themes.setTheme(theme);
     i18n.setLanguage(language);
     const root = document.documentElement;
     root.style.setProperty("--text-code", `${fontSize}px`);
-    root.style.setProperty("--font-mono", CODE_FONTS[codeFont] ?? CODE_FONTS.atkinson);
+    root.style.setProperty("--font-mono", codeFontStack(codeFont, customFont));
     root.style.setProperty("--code-ligatures", ligatures ? "normal" : "none");
     root.style.setProperty("--code-features", ligatures ? '"calt" 1, "liga" 1' : '"calt" 0, "liga" 0');
     root.dataset.errorDisplay = errorDisplay;

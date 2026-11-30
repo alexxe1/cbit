@@ -2,6 +2,7 @@ mod build;
 mod diagnostics;
 mod extensions;
 mod files;
+mod fonts;
 mod lsp;
 mod project;
 pub mod runner;
@@ -50,7 +51,8 @@ pub fn run() {
             lsp::lsp_send,
             lsp::lsp_stop,
             lsp::clangd_available,
-            toolchain::clangd_fallback_flags
+            toolchain::clangd_fallback_flags,
+            fonts::system_fonts
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

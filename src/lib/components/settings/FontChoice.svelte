@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { invoke, isTauri } from "@tauri-apps/api/core";
+  import { onMount } from "svelte";
   import { format, i18n } from "$lib/i18n/i18n.svelte";
-  import { CODE_FONTS, FONT_SIZE, settings, type CodeFont } from "$lib/settings/settings.svelte";
+  import { FONT_SIZE, codeFontStack, settings, type CodeFont } from "$lib/settings/settings.svelte";
+
+  type SystemFont = { family: string; ligatures: boolean };
 
   const uid = $props.id();
   const t = $derived(i18n.t.preferences);
@@ -8,7 +12,31 @@
     { id: "atkinson", name: "Atkinson Hyperlegible Mono", hint: t.atkinsonHint, recommended: true },
     { id: "jetbrains", name: "JetBrains Mono" },
     { id: "system", name: t.systemFont },
+    { id: "custom", name: t.otherFont },
   ]);
+
+  let systemFonts = $state.raw<SystemFont[]>([]);
+  onMount(async () => {
+    if (!isTauri()) return;
+    systemFonts = await invoke<SystemFont[]>("system_fonts");
+    if (settings.values.codeFont === "custom" && !settings.values.customFont && systemFonts.length > 0) {
+      settings.set("customFont", systemFonts[0].family);
+    }
+  });
+
+  // Only some fonts have ligatures; for the rest the option would do nothing.
+  const hasLigatures = $derived(
+    settings.values.codeFont === "jetbrains" ||
+      (settings.values.codeFont === "custom" &&
+        systemFonts.some((font) => font.family === settings.values.customFont && font.ligatures)),
+  );
+
+  function choose(font: CodeFont) {
+    if (font === "custom" && !settings.values.customFont && systemFonts.length > 0) {
+      settings.set("customFont", systemFonts[0].family);
+    }
+    settings.set("codeFont", font);
+  }
 </script>
 
 <fieldset>
@@ -21,18 +49,34 @@
           name="code-font-{uid}"
           value={font.id}
           checked={settings.values.codeFont === font.id}
-          onchange={() => settings.set("codeFont", font.id)}
+          onchange={() => choose(font.id)}
         />
-        <span style:font-family={CODE_FONTS[font.id]}>{font.name}</span>
+        <span style:font-family={codeFontStack(font.id, settings.values.customFont)}>{font.name}</span>
         {#if font.recommended}<span class="recommended">{t.recommended}</span>{/if}
         {#if font.hint}<span class="choice-hint">{font.hint}</span>{/if}
       </label>
     {/each}
+    {#if settings.values.codeFont === "custom"}
+      {#if systemFonts.length > 0}
+        <select
+          class="installed"
+          name="custom-font"
+          aria-label={t.otherFont}
+          value={settings.values.customFont}
+          onchange={(e) => settings.set("customFont", e.currentTarget.value)}
+        >
+          {#each systemFonts as font (font.family)}
+            <option value={font.family}>{font.family}</option>
+          {/each}
+        </select>
+      {:else}
+        <p class="choice-hint installed">{t.noOtherFonts}</p>
+      {/if}
+    {/if}
   </div>
 </fieldset>
 
-<!-- Only JetBrains Mono has ligatures; with the other fonts the option would do nothing. -->
-{#if settings.values.codeFont === "jetbrains"}
+{#if hasLigatures}
   <label class="ligatures">
     <input
       type="checkbox"
@@ -87,6 +131,19 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+
+  .installed {
+    margin-left: 26px;
+  }
+
+  select.installed {
+    padding: 6px 10px;
+    color: var(--text);
+    font: inherit;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
   }
 
   .recommended {

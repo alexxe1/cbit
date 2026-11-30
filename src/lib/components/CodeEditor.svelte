@@ -23,10 +23,10 @@
   // numbers at the old line height. A change to its content element makes it measure the lines
   // again; once more when a newly chosen font has loaded.
   $effect(() => {
-    const { fontSize, codeFont, ligatures } = settings.values;
+    const { fontSize, codeFont, customFont, ligatures } = settings.values;
     if (!view) return;
     const content = view.contentDOM;
-    const font = `${fontSize} ${codeFont} ${ligatures}`;
+    const font = `${fontSize} ${codeFont} ${customFont} ${ligatures}`;
     content.dataset.codeFont = font;
     document.fonts.ready.then(() => (content.dataset.codeFontLoaded = font));
   });
