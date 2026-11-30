@@ -8,3 +8,7 @@ node_modules
 !.env.example
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Windows toolchain, downloaded by scripts/fetch-toolchain.mjs
+/src-tauri/toolchain/
+/src-tauri/toolchain-cache/

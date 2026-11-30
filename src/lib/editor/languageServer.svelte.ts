@@ -162,6 +162,8 @@ class LanguageServer {
   private root: string | null = null;
   private host: LspHost | null = null;
   private unlisten: UnlistenFn[] = [];
+  /** Where the bundled compiler's headers are (Windows installer); empty elsewhere. */
+  private fallbackFlags: string[] = [];
 
   setHost(host: LspHost) {
     this.host = host;
@@ -173,7 +175,12 @@ class LanguageServer {
       this.status = "unavailable";
       return;
     }
-    this.status = (await invoke<boolean>("clangd_available")) ? "off" : "unavailable";
+    const [available, flags] = await Promise.all([
+      invoke<boolean>("clangd_available"),
+      invoke<string[]>("clangd_fallback_flags"),
+    ]);
+    this.fallbackFlags = flags;
+    this.status = available ? "off" : "unavailable";
   }
 
   /** Editor extension for a document; empty when clangd can't help with it. */
@@ -222,7 +229,7 @@ class LanguageServer {
       workspace: (c) => new TabsWorkspace(c, host),
       // Files clangd has no compile command for (headers, new files, single files) default to
       // C++; in a C project that drags C++'s standard library into completion.
-      initializationOptions: { fallbackFlags: /\.[ch]$/i.test(path) ? ["-xc"] : [] },
+      initializationOptions: { fallbackFlags: [...(/\.[ch]$/i.test(path) ? ["-xc"] : []), ...this.fallbackFlags] },
       extensions: [
         serverCompletion({ override: true }),
         hoverDocumentation,

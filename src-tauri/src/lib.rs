@@ -5,11 +5,20 @@ mod files;
 mod lsp;
 mod project;
 pub mod runner;
+mod toolchain;
+
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(lsp::LspState::default())
+        .setup(|app| {
+            if let Ok(dir) = app.path().resource_dir() {
+                toolchain::use_bundled(&dir);
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -40,7 +49,8 @@ pub fn run() {
             lsp::lsp_start,
             lsp::lsp_send,
             lsp::lsp_stop,
-            lsp::clangd_available
+            lsp::clangd_available,
+            toolchain::clangd_fallback_flags
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

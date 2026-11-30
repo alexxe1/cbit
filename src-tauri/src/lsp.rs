@@ -89,6 +89,10 @@ pub fn lsp_start(
     let clangd = find_clangd().ok_or("clangd-not-found")?;
     let mut command = Command::new(&clangd);
     command.args(CLANGD_ARGS);
+    if let Some(gcc) = crate::toolchain::bundled_gcc() {
+        // The glob above has to match the full path, which on Windows has backslashes.
+        command.arg(format!("--query-driver={}", gcc.to_string_lossy().replace('\\', "/")));
+    }
     if let Some(dir) = compile_commands_dir {
         command.arg(format!("--compile-commands-dir={dir}"));
     }

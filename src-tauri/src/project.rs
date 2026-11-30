@@ -308,7 +308,7 @@ fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
 
 /// How gcc compiles each source file: (path relative to the root, arguments).
 fn compile_command_list(project: &ProjectFile, root: &Path) -> Vec<(String, Vec<String>)> {
-    let mut arguments = vec!["gcc".to_string()];
+    let mut arguments = vec![crate::toolchain::gcc_for_clangd()];
     arguments.extend(compile_flags(&project.build));
     source_files(root)
         .iter()
