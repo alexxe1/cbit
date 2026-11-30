@@ -1,7 +1,52 @@
-# Tauri + SvelteKit + TypeScript
+# cbit
 
-This template should help get you started developing with Tauri, SvelteKit and TypeScript in Vite.
+A lightweight desktop IDE for learning C, made to replace Code::Blocks in university courses.
+Open a file or a project, press **Run** (F9), and your program runs in its own console window.
 
-## Recommended IDE Setup
+- **Projects without setup:** a project is a plain folder. Every `.c` file in it is built, with
+  incremental builds. Compiler options, libraries and include folders are set in a dialog.
+- **Clear errors:** gcc's errors and warnings appear next to the line that caused them, in a
+  Problems list, or in a popup.
+- **Help while you type** (with clangd): completion, function documentation, live errors and
+  go to definition (F12).
+- **Made for classrooms:** fonts that tell `l`, `1` and `I` apart and stay readable on a
+  projector, a dark "Chalkboard" and a light "Notebook" theme, and English and Spanish.
+- **Windows includes everything:** the installer comes with the GCC compiler and clangd.
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).
+## Download
+
+Get the latest version from [Releases](../../releases).
+
+| System | File | Notes |
+| --- | --- | --- |
+| Windows 10/11, 64-bit (recommended) | `cbit_*_x64-setup.exe` | Includes GCC and clangd. |
+| Windows 10/11, 32-bit | `cbit_*_x86-setup.exe` | Includes GCC; no clangd (there's no official 32-bit build). |
+| Linux | `.deb`, `.rpm` or `.AppImage` | Uses the system's `gcc`; install `clangd` for completion. |
+| macOS 11 or later | `.dmg` | Uses Apple's compiler: run `xcode-select --install` once. |
+
+The installers aren't signed yet, so the first time:
+
+- **Windows** may show "Windows protected your PC": choose *More info*, then *Run anyway*.
+- **macOS** may say cbit can't be opened: open *System Settings → Privacy & Security* and
+  choose *Open Anyway*.
+
+## Building from source
+
+You need [Node.js](https://nodejs.org) 22, [Rust](https://rustup.rs) and the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
+```sh
+npm ci
+npm run tauri dev      # run in development
+npm run tauri build    # build an installer for this system
+```
+
+For a Windows installer with the bundled compiler, first run `npm run toolchain x64` (or `x86`),
+which downloads [w64devkit](https://github.com/skeeto/w64devkit) and
+[clangd](https://clangd.llvm.org) and needs [7-Zip](https://www.7-zip.org). Pushing a `v*` tag
+builds every platform with GitHub Actions (`.github/workflows/release.yml`).
+
+## License
+
+cbit is under the [MIT License](LICENSE). The Windows installer also ships GCC and other tools
+under their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

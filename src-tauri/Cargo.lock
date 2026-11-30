@@ -437,7 +437,7 @@ dependencies = [
 
 [[package]]
 name = "cbit"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "encoding_rs",
  "serde",
