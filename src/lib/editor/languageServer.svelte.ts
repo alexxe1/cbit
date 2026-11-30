@@ -4,17 +4,43 @@ import {
   LSPClient,
   LSPPlugin,
   Workspace,
-  hoverTooltips,
   jumpToDefinitionKeymap,
   serverCompletion,
   signatureHelp,
   type WorkspaceFile,
 } from "@codemirror/lsp-client";
 import { ChangeSet, type Extension, type Text, type TransactionSpec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView, ViewPlugin, keymap } from "@codemirror/view";
 import type { Diagnostic, Severity } from "./diagnostics";
+import { hoverDocumentation } from "./hover";
 
 const C_LIKE = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i;
+
+/** How long after the last keystroke edits are sent to clangd (which then re-checks the file). */
+const SYNC_DELAY_MS = 300;
+
+/**
+ * Sends edits to clangd shortly after typing stops, so its errors update on their own. The
+ * library only does this inside its own diagnostics extension, which cbit replaces with the
+ * Error Lens style; without it, edits went out only with the next completion or hover request.
+ */
+const autoSync = ViewPlugin.fromClass(
+  class {
+    private timer: ReturnType<typeof setTimeout> | undefined;
+
+    constructor(private view: EditorView) {}
+
+    update(update: { docChanged: boolean }) {
+      if (!update.docChanged) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => LSPPlugin.get(this.view)?.client.sync(), SYNC_DELAY_MS);
+    }
+
+    destroy() {
+      clearTimeout(this.timer);
+    }
+  },
+);
 
 export function pathToUri(path: string): string {
   const unified = path.replace(/\\/g, "/");
@@ -184,9 +210,10 @@ class LanguageServer {
       initializationOptions: { fallbackFlags: /\.[ch]$/i.test(path) ? ["-xc"] : [] },
       extensions: [
         serverCompletion({ override: true }),
-        hoverTooltips(),
+        hoverDocumentation,
         signatureHelp(),
         keymap.of(jumpToDefinitionKeymap),
+        autoSync,
       ],
       notificationHandlers: {
         "textDocument/publishDiagnostics": (_client, params: { uri: string; diagnostics: LspDiagnostic[] }) => {

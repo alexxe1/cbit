@@ -19,6 +19,8 @@ export type Settings = {
   language: string;
   fontSize: number;
   codeFont: CodeFont;
+  /** Programming ligatures (!= drawn as ≠), in fonts that have them. */
+  ligatures: boolean;
   errorDisplay: ErrorDisplay;
   /** The .cbit file that was open when cbit closed. */
   lastProject: string | null;
@@ -35,6 +37,8 @@ const DEFAULTS: Settings = {
   language: "en",
   fontSize: FONT_SIZE.default,
   codeFont: "atkinson",
+  // Off by default: a beginner who sees ≠ may not know to type !=.
+  ligatures: false,
   errorDisplay: "inline",
   lastProject: null,
   recentProjects: [],
@@ -96,12 +100,14 @@ class SettingsState {
   }
 
   private apply() {
-    const { theme, language, fontSize, codeFont, errorDisplay } = this.values;
+    const { theme, language, fontSize, codeFont, ligatures, errorDisplay } = this.values;
     themes.setTheme(theme);
     i18n.setLanguage(language);
     const root = document.documentElement;
     root.style.setProperty("--text-code", `${fontSize}px`);
     root.style.setProperty("--font-mono", CODE_FONTS[codeFont] ?? CODE_FONTS.atkinson);
+    root.style.setProperty("--code-ligatures", ligatures ? "normal" : "none");
+    root.style.setProperty("--code-features", ligatures ? '"calt" 1, "liga" 1' : '"calt" 0, "liga" 0');
     root.dataset.errorDisplay = errorDisplay;
   }
 }

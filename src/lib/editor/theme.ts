@@ -17,6 +17,8 @@ const editorTheme = EditorView.theme({
   },
   ".cm-scroller": {
     fontFamily: "var(--font-mono)",
+    fontVariantLigatures: "var(--code-ligatures)",
+    fontFeatureSettings: "var(--code-features)",
     lineHeight: "1.65",
     paddingTop: "8px",
   },
@@ -65,7 +67,7 @@ const editorTheme = EditorView.theme({
     borderRadius: "var(--radius-control)",
   },
   // clangd's documentation (hover and completion details).
-  ".cm-tooltip-hover, .cm-completionInfo": {
+  ".cm-lsp-hover, .cm-completionInfo": {
     maxWidth: "min(520px, 80vw)",
     padding: "6px 10px",
     fontFamily: "var(--font)",
@@ -79,6 +81,22 @@ const editorTheme = EditorView.theme({
   },
   ".cm-tooltip code, .cm-tooltip pre": {
     fontFamily: "var(--font-mono)",
+  },
+  ".cm-lsp-definition": {
+    display: "block",
+    width: "100%",
+    marginTop: "6px",
+    paddingTop: "6px",
+    color: "var(--text-muted)",
+    font: "inherit",
+    textAlign: "left",
+    background: "none",
+    border: "none",
+    borderTop: "1px solid var(--border)",
+    cursor: "pointer",
+  },
+  ".cm-lsp-definition:hover": {
+    color: "var(--text)",
   },
   ".cm-lsp-documentation ul": {
     margin: "2px 0",

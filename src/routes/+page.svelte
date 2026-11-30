@@ -67,14 +67,31 @@
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
   }
 
+  /** Ctrl + wheel zooms the code. A touchpad sends many tiny deltas, so they add up to a step. */
+  const WHEEL_STEP = 60;
+  let wheelTotal = 0;
+  function onWheel(event: WheelEvent) {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault(); // otherwise the webview zooms the whole page
+    wheelTotal += event.deltaY;
+    if (Math.abs(wheelTotal) < WHEEL_STEP) return;
+    settings.zoom(wheelTotal < 0 ? 1 : -1);
+    wheelTotal = 0;
+  }
+
   onMount(() => {
+    // Not passive: preventDefault has to work.
+    window.addEventListener("wheel", onWheel, { passive: false });
     start();
-    if (!isTauri()) return;
+    if (!isTauri()) return () => window.removeEventListener("wheel", onWheel);
     build.detectCompiler();
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
       if (!(await workspace.confirmQuit())) event.preventDefault();
     });
-    return () => unlisten.then((stop) => stop());
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      unlisten.then((stop) => stop());
+    };
   });
 </script>
 

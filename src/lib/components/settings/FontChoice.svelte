@@ -31,6 +31,20 @@
   </div>
 </fieldset>
 
+<label class="ligatures">
+  <input
+    type="checkbox"
+    checked={settings.values.ligatures}
+    onchange={(e) => settings.set("ligatures", e.currentTarget.checked)}
+  />
+  <span>
+    {t.ligatures} <span class="example" aria-hidden="true">!= &lt;= -&gt;</span>
+    <span class="choice-hint">
+      {settings.values.codeFont === "jetbrains" ? t.ligaturesHint : t.ligaturesUnsupported}
+    </span>
+  </span>
+</label>
+
 <label class="size" for="code-size-{uid}">
   {t.size} <span class="value">{format(t.sizeValue, { size: settings.values.fontSize })}</span>
 </label>
@@ -104,7 +118,30 @@
     font-size: 18px;
   }
 
+  .ligatures {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: -4px 0 16px;
+    cursor: pointer;
+  }
+
+  .ligatures input {
+    margin: 3px 0 0;
+    accent-color: var(--text);
+  }
+
+  .example {
+    margin-left: 6px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-variant-ligatures: var(--code-ligatures);
+    font-feature-settings: var(--code-features);
+  }
+
   .sample {
+    font-variant-ligatures: var(--code-ligatures);
+    font-feature-settings: var(--code-features);
     margin: 0;
     padding: 10px 12px;
     overflow-x: auto;
