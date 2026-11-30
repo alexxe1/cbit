@@ -22,6 +22,8 @@ export type Settings = {
   errorDisplay: ErrorDisplay;
   /** The .cbit file that was open when cbit closed. */
   lastProject: string | null;
+  /** .cbit files, most recent first. */
+  recentProjects: string[];
   /** True once the first-run wizard has been completed. */
   onboarded: boolean;
 };
@@ -35,6 +37,7 @@ const DEFAULTS: Settings = {
   codeFont: "atkinson",
   errorDisplay: "inline",
   lastProject: null,
+  recentProjects: [],
   onboarded: false,
 };
 
@@ -46,6 +49,10 @@ const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
 /** Keeps a stored value only if it's valid for that setting (the file is user-editable). */
 function validated<K extends keyof Settings>(key: K, value: unknown): Settings[K] {
   const fallback = DEFAULTS[key];
+  if (Array.isArray(fallback)) {
+    const valid = Array.isArray(value) && value.every((item) => typeof item === "string");
+    return (valid ? value : fallback) as Settings[K];
+  }
   const sameType = typeof value === typeof fallback || (fallback === null && typeof value === "string");
   const choices = CHOICES[key];
   if (!sameType || (choices && !choices.includes(value as string))) return fallback;

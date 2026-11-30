@@ -16,6 +16,12 @@ class ContextMenu {
     this.opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     this.x = event.clientX;
     this.y = event.clientY;
+    // Opened from the keyboard (no pointer position): show it below the button instead.
+    if (event.detail === 0 && this.opener) {
+      const rect = this.opener.getBoundingClientRect();
+      this.x = rect.left;
+      this.y = rect.bottom + 4;
+    }
     this.items = items;
   }
 

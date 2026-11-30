@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { message, open } from "@tauri-apps/plugin-dialog";
 import { SvelteSet } from "svelte/reactivity";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
@@ -6,6 +6,8 @@ import { isWithinPath as isWithin, samePath, workspace } from "$lib/editor/works
 import { settings } from "$lib/settings/settings.svelte";
 
 export type Project = { file: string; root: string; name: string };
+
+const MAX_RECENT = 8;
 export type Entry = { name: string; path: string; isDir: boolean; children: Entry[] };
 
 export function joinPath(dir: string, name: string): string {
@@ -74,12 +76,14 @@ class ProjectState {
       project = await invoke<Project>("open_project", { file });
     } catch (error) {
       if (!quiet) await showError(format(i18n.t.dialogs.openProjectError, { name: baseName(file) }), error);
+      await this.pruneRecent(); // it may have been a recent project that's gone
       return false;
     }
     if (!(await workspace.closeAll())) return false;
 
     this.current = project;
     settings.set("lastProject", project.file);
+    this.rememberRecent(project.file);
     this.expanded.clear();
     this.selected = null;
     await this.refresh();
@@ -100,8 +104,39 @@ class ProjectState {
     }
   }
 
+  /** Closes the project and its tabs. Returns false if the user cancels (unsaved changes). */
+  async close(): Promise<boolean> {
+    if (!(await workspace.closeAll())) return false;
+    this.current = null;
+    this.tree = [];
+    this.selected = null;
+    this.clipboard = null;
+    settings.set("lastProject", null);
+    return true;
+  }
+
+  private rememberRecent(file: string) {
+    const others = settings.values.recentProjects.filter((p) => !samePath(p, file));
+    settings.set("recentProjects", [file, ...others].slice(0, MAX_RECENT));
+  }
+
+  forgetRecent(file: string) {
+    settings.set(
+      "recentProjects",
+      settings.values.recentProjects.filter((p) => !samePath(p, file)),
+    );
+  }
+
+  /** Drops recent projects whose .cbit file no longer exists (moved or deleted). */
+  async pruneRecent() {
+    if (!isTauri()) return;
+    const recent = settings.values.recentProjects;
+    const existing = await invoke<string[]>("existing_files", { paths: recent });
+    if (existing.length !== recent.length) settings.set("recentProjects", existing);
+  }
+
   async refresh() {
-    if (!this.current) return;
+    if (!this.current || !isTauri()) return;
     this.tree = await invoke<Entry[]>("list_project_files", { root: this.current.root });
   }
 

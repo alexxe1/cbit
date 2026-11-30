@@ -1,14 +1,37 @@
 <script lang="ts">
-  import { FilePlus, FolderOpen, FolderPlus } from "@lucide/svelte";
-  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { ChevronDown, FilePlus, FolderOpen, FolderPlus, X } from "@lucide/svelte";
+  import { format, i18n } from "$lib/i18n/i18n.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
   import { parentDir, project } from "$lib/project/project.svelte";
   import { treeDrag } from "$lib/project/treeDrag.svelte";
   import { newDialog } from "$lib/project/newDialog.svelte";
   import { contextMenu } from "$lib/contextMenu.svelte";
-  import { workspace } from "$lib/editor/workspace.svelte";
+  import { samePath, workspace } from "$lib/editor/workspace.svelte";
   import FileTree from "./FileTree.svelte";
 
   const t = $derived(i18n.t.sidebar);
+
+  /** "/home/ana/facu/tp1/tp1.cbit" -> "tp1" */
+  function projectName(file: string) {
+    return (file.split(/[\\/]/).pop() ?? file).replace(/\.cbit$/i, "");
+  }
+
+  // The list is about to be shown again: drop projects deleted meanwhile.
+  $effect(() => {
+    if (!project.current) project.pruneRecent();
+  });
+
+  function openProjectMenu(event: MouseEvent) {
+    const others = settings.values.recentProjects.filter((file) => !samePath(file, project.current!.file));
+    contextMenu.show(event, [
+      ...others.map((file) => ({ label: projectName(file), run: () => project.open(file) })),
+      ...(others.length > 0 ? ["separator" as const] : []),
+      { label: t.openProject, run: () => project.openDialog(true) },
+      { label: t.newProject, run: () => newDialog.show("project") },
+      "separator",
+      { label: t.closeProject, run: () => project.close() },
+    ]);
+  }
 
   // Follow the editor: switching tabs selects that file in the tree.
   $effect(() => {
@@ -77,7 +100,16 @@
 <nav class="sidebar" aria-label={project.current?.name ?? t.noProject}>
   {#if project.current}
     <div class="header">
-      <span class="project" title={project.current.root}>{project.current.name}</span>
+      <button
+        class="project"
+        title={project.current.root}
+        aria-haspopup="menu"
+        aria-label="{project.current.name}: {t.projectMenu}"
+        onclick={openProjectMenu}
+      >
+        <span class="project-name">{project.current.name}</span>
+        <ChevronDown size={14} />
+      </button>
       <button class="icon" title={t.newFile} aria-label={t.newFile} onclick={() => project.startCreating("file")}>
         <FilePlus size={16} strokeWidth={1.75} />
       </button>
@@ -113,6 +145,29 @@
         <FolderOpen size={16} strokeWidth={1.75} />
         {t.openProject}
       </button>
+
+      {#if settings.values.recentProjects.length > 0}
+        <h2 class="recent-title">{t.recent}</h2>
+        <ul class="recent">
+          {#each settings.values.recentProjects as file (file)}
+            {@const name = projectName(file)}
+            <li>
+              <button class="recent-open" title={file} onclick={() => project.open(file)}>
+                <span class="recent-name">{name}</span>
+                <span class="recent-path">{parentDir(parentDir(file))}</span>
+              </button>
+              <button
+                class="recent-remove"
+                title={format(t.removeRecent, { name })}
+                aria-label={format(t.removeRecent, { name })}
+                onclick={() => project.forgetRecent(file)}
+              >
+                <X size={13} strokeWidth={2.25} />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </div>
   {/if}
 </nav>
@@ -138,12 +193,98 @@
   }
 
   .project {
+    display: flex;
     flex: 1;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin-left: -6px;
+    padding: 3px 6px;
+    font-weight: 600;
+    text-align: left;
+    border-radius: var(--radius-control);
+  }
+
+  .project:hover {
+    background: var(--hover);
+  }
+
+  .project :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
+
+  .project-name {
     min-width: 0;
     overflow: hidden;
-    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .recent-title {
+    margin: 18px 8px 6px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+
+  .recent {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .recent li {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-control);
+  }
+
+  .recent li:hover {
+    background: var(--hover);
+  }
+
+  .recent-open {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 5px 8px;
+    text-align: left;
+    border-radius: var(--radius-control);
+  }
+
+  .recent-name,
+  .recent-path {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .recent-path {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  /* The remove button shows on hover or keyboard focus, so the list stays calm. */
+  .recent-remove {
+    display: flex;
+    margin-right: 4px;
+    padding: 4px;
+    color: var(--text-muted);
+    border-radius: 4px;
+    opacity: 0;
+  }
+
+  .recent li:hover .recent-remove,
+  .recent-remove:focus-visible {
+    opacity: 1;
+  }
+
+  .recent-remove:hover {
+    color: var(--text);
+    background: var(--active);
   }
 
   .icon {

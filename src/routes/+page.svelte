@@ -45,6 +45,7 @@
     } finally {
       hideLoadingScreen();
     }
+    project.pruneRecent();
     const last = settings.values.lastProject;
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
   }

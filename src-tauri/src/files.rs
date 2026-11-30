@@ -211,6 +211,12 @@ pub fn copy_path(path: String, into_dir: String) -> Result<String, String> {
     Ok(to.to_string_lossy().into_owned())
 }
 
+/// The paths that still exist, in the same order (e.g. to drop deleted recent projects).
+#[tauri::command]
+pub fn existing_files(paths: Vec<String>) -> Vec<String> {
+    paths.into_iter().filter(|path| Path::new(path).is_file()).collect()
+}
+
 /// Sends a file or folder to the system trash, so a mistake can be undone.
 #[tauri::command]
 pub fn delete_to_trash(path: String) -> Result<(), String> {
@@ -320,6 +326,15 @@ mod tests {
         );
         assert_eq!(error.unwrap_err(), "into-itself");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn existing_files_drops_missing_ones() {
+        let path = temp_path("exists.cbit");
+        fs::write(&path, "").unwrap();
+        let missing = temp_path("missing.cbit");
+        assert_eq!(existing_files(vec![missing, path.clone()]), vec![path.clone()]);
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

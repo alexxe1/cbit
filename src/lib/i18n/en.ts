@@ -27,6 +27,10 @@ export const en = {
   },
   sidebar: {
     noProject: "No project open",
+    recent: "Recent projects",
+    removeRecent: "Remove {name} from recent projects",
+    projectMenu: "Project options",
+    closeProject: "Close project",
     newProject: "New project",
     openProject: "Open project",
     newFile: "New file",

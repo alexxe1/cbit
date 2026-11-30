@@ -27,6 +27,10 @@ export const es: Translation = {
   },
   sidebar: {
     noProject: "No hay un proyecto abierto",
+    recent: "Proyectos recientes",
+    removeRecent: "Quitar {name} de los proyectos recientes",
+    projectMenu: "Opciones del proyecto",
+    closeProject: "Cerrar proyecto",
     newProject: "Nuevo proyecto",
     openProject: "Abrir proyecto",
     newFile: "Nuevo archivo",
