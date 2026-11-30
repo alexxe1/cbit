@@ -1,7 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#1d2522"/>
-  <g transform="translate(-2 0)">
-    <path d="M78 42.8 A30 30 0 1 0 78 85.2" fill="none" stroke="#e4e8e1" stroke-width="13" stroke-linecap="round"/>
-    <rect x="94" y="70" width="15" height="15" rx="2.5" fill="#e8d27c"/>
+  <!-- The transparent margin follows macOS's icon grid; the outline keeps it visible on dark panels. -->
+  <g transform="translate(12 12) scale(0.8125)">
+    <rect x="2" y="2" width="124" height="124" rx="27" fill="#1d2522" stroke="#56685f" stroke-width="4"/>
+    <g transform="translate(-2 0)">
+      <path d="M78 42.8 A30 30 0 1 0 78 85.2" fill="none" stroke="#e4e8e1" stroke-width="13" stroke-linecap="round"/>
+      <rect x="94" y="70" width="15" height="15" rx="2.5" fill="#e8d27c"/>
+    </g>
   </g>
 </svg>
