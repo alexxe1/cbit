@@ -26,13 +26,25 @@
   }
 
   /** User themes and languages first, so the saved choice can point at one of them. */
+  /** Fades out the loading screen from app.html once the saved theme is applied. */
+  function hideLoadingScreen() {
+    const boot = document.getElementById("boot");
+    if (!boot) return;
+    boot.classList.add("done");
+    setTimeout(() => boot.remove(), 200);
+  }
+
   async function start() {
     try {
       settings.configFolder = await loadUserExtensions();
     } catch (error) {
       console.warn("Couldn't load user themes and languages:", error);
     }
-    await settings.load();
+    try {
+      await settings.load();
+    } finally {
+      hideLoadingScreen();
+    }
     const last = settings.values.lastProject;
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
   }

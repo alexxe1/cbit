@@ -32,6 +32,18 @@ function applyCssVariables(theme: Theme) {
   root.style.colorScheme = theme.kind;
 }
 
+/** Read by the loading screen in app.html, before any of the app's code has loaded. */
+export const BOOT_COLORS_KEY = "cbit.boot-colors";
+
+function rememberForNextStart(theme: Theme) {
+  const { bg, surface, border, hover } = theme.ui;
+  try {
+    localStorage.setItem(BOOT_COLORS_KEY, JSON.stringify({ bg, surface, border, hover, kind: theme.kind }));
+  } catch {
+    // Without storage the loading screen uses the default theme's colors.
+  }
+}
+
 class Themes {
   // $state.raw: themes are never mutated in place, so deep proxies aren't needed.
   available = $state.raw<Theme[]>([chalkboard, notebook]);
@@ -46,6 +58,7 @@ class Themes {
     if (!theme) return;
     this.current = theme;
     applyCssVariables(theme);
+    rememberForNextStart(theme);
   }
 
   add(file: ThemeFile) {
