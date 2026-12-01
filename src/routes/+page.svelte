@@ -24,7 +24,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import { tempDir } from "@tauri-apps/api/path";
 
+  import { updates } from "$lib/updates.svelte";
+
   let tempFolder: string | null = null;
+  const UPDATE_CHECK_DELAY_MS = 5000;
 
   languageServer.setHost({
     getDoc: (uri) => workspace.textOf(uriToPath(uri)),
@@ -72,6 +75,8 @@
     project.pruneRecent();
     const last = settings.values.lastProject;
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
+    // A few seconds later, so checking doesn't compete with opening the project.
+    if (settings.values.checkUpdates) setTimeout(() => updates.check(), UPDATE_CHECK_DELAY_MS);
   }
 
   /** Ctrl + wheel zooms the code. A touchpad sends many tiny deltas, so they add up to a step. */

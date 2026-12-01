@@ -52,5 +52,16 @@
     "category": "DeveloperTool",
     "shortDescription": "A lightweight C IDE for students",
     "licenseFile": "../LICENSE"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_THE_PUBLIC_KEY",
+      "endpoints": [
+        "https://github.com/alexxe1/cbit/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

@@ -4,6 +4,9 @@
   import { settings } from "$lib/settings/settings.svelte";
   import { preferences, type PreferencesSection } from "$lib/settings/preferences.svelte";
   import { joinPath } from "$lib/project/project.svelte";
+  import { isTauri } from "@tauri-apps/api/core";
+  import { format } from "$lib/i18n/i18n.svelte";
+  import { updates } from "$lib/updates.svelte";
   import LanguageChoice from "./settings/LanguageChoice.svelte";
   import ThemeChoice from "./settings/ThemeChoice.svelte";
   import FontChoice from "./settings/FontChoice.svelte";
@@ -15,11 +18,27 @@
     { id: "appearance", label: t.appearance },
     { id: "editor", label: t.editor },
     { id: "errors", label: t.errors },
+    { id: "updates", label: t.updates },
   ]);
 
   $effect(() => {
     if (preferences.open && !dialog.open) dialog.showModal();
     else if (!preferences.open && dialog.open) dialog.close();
+  });
+
+  $effect(() => {
+    if (preferences.section === "updates") updates.loadCurrentVersion();
+  });
+
+  const updateStatus = $derived.by(() => {
+    if (!isTauri()) return t.onlyInApp;
+    switch (updates.state) {
+      case "checking": return t.checking;
+      case "up-to-date": return t.upToDate;
+      case "available": return format(t.updateAvailable, { version: updates.available ?? "" });
+      case "failed": return t.checkFailed;
+      default: return "";
+    }
   });
 
   function openFolder() {
@@ -55,9 +74,33 @@
         {/if}
       {:else if preferences.section === "editor"}
         <FontChoice />
-      {:else}
+      {:else if preferences.section === "errors"}
         <h3>{t.errorDisplay}</h3>
         <ErrorDisplayChoice />
+      {:else}
+        <h3>{t.updates}</h3>
+        {#if updates.current}<p class="hint">{format(t.currentVersion, { version: updates.current })}</p>{/if}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={settings.values.checkUpdates}
+            onchange={(e) => settings.set("checkUpdates", e.currentTarget.checked)}
+          />
+          {t.checkUpdates}
+        </label>
+        <div class="update-row">
+          <button
+            class="secondary"
+            disabled={!isTauri() || updates.state === "checking" || updates.state === "downloading"}
+            onclick={() => updates.check()}
+          >
+            {t.checkNow}
+          </button>
+          {#if updates.state === "available"}
+            <button class="secondary" onclick={() => updates.install()}>{t.installUpdate}</button>
+          {/if}
+          <span class="hint" role="status">{updateStatus}</span>
+        </div>
       {/if}
     </div>
     <footer>
@@ -147,6 +190,35 @@
   .hint {
     margin: 0 0 10px;
     color: var(--text-muted);
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    cursor: pointer;
+  }
+
+  .check input {
+    margin: 0;
+    accent-color: var(--text);
+  }
+
+  .update-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .update-row .hint {
+    margin: 0;
+  }
+
+  .secondary:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   footer {

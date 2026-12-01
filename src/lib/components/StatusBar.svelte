@@ -4,6 +4,7 @@
   import { workspace } from "$lib/editor/workspace.svelte";
   import { build } from "$lib/build/build.svelte";
   import { languageServer } from "$lib/editor/languageServer.svelte";
+  import { updates } from "$lib/updates.svelte";
 
   const language = $derived.by(() => {
     const name = workspace.active?.name ?? "";
@@ -40,6 +41,13 @@
     {#if clangd}
       <span class:warning={clangd.warning} title={clangd.hint}>{clangd.text}</span>
     {/if}
+    {#if updates.state === "available"}
+      <button class="update" title={i18n.t.updates.availableHint} onclick={() => updates.install()}>
+        {format(i18n.t.updates.available, { version: updates.available ?? "" })}
+      </button>
+    {:else if updates.state === "downloading"}
+      <span role="status">{format(i18n.t.updates.downloading, { percent: Math.round(updates.progress * 100) })}</span>
+    {/if}
   </div>
   <div class="group">
     {#if workspace.activeId !== null}
@@ -63,6 +71,15 @@
 
   .missing {
     color: var(--error);
+  }
+
+  .update {
+    color: var(--info);
+    font-size: inherit;
+  }
+
+  .update:hover {
+    text-decoration: underline;
   }
 
   .warning {

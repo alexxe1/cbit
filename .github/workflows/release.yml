@@ -1,5 +1,6 @@
 # Pushing a tag like v0.9.0 builds cbit for Windows (64 and 32-bit, each with its own
-# compiler), Linux and macOS, and attaches everything to a draft GitHub release.
+# compiler), Linux and macOS, and attaches everything to a draft GitHub release, with the signed
+# update files and the latest.json that installed copies check for new versions.
 name: Release
 
 on:
@@ -52,9 +53,12 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: cbit ${{ github.ref_name }}
+          # Not a pre-release: installed copies only look at GitHub's "latest" release.
           releaseDraft: true
-          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
-          args: --target ${{ matrix.target }}
+          includeUpdaterJson: true
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.updater.conf.json

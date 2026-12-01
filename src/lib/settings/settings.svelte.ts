@@ -38,6 +38,8 @@ export type Settings = {
   recentProjects: string[];
   /** True once the first-run wizard has been completed. */
   onboarded: boolean;
+  /** Look for a new version when cbit starts. */
+  checkUpdates: boolean;
 };
 
 export const FONT_SIZE = { min: 10, max: 32, default: 15 };
@@ -54,6 +56,7 @@ const DEFAULTS: Settings = {
   lastProject: null,
   recentProjects: [],
   onboarded: false,
+  checkUpdates: true,
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
