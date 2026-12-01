@@ -22,6 +22,7 @@
   import { settings } from "$lib/settings/settings.svelte";
   import { preferences } from "$lib/settings/preferences.svelte";
   import { build } from "$lib/build/build.svelte";
+  import { terminal } from "$lib/terminal.svelte";
   import { format } from "$lib/i18n/i18n.svelte";
 
   type IconButton = {
@@ -115,12 +116,12 @@
     </button>
     <button
       class="segment icon-only stop"
-      class:running={build.running}
-      title={build.running ? t.stopRunning : t.stop}
-      aria-label={build.running ? t.stopRunning : t.stop}
+      class:running={build.running || terminal.running}
+      title={build.running || terminal.running ? t.stopRunning : t.stop}
+      aria-label={build.running || terminal.running ? t.stopRunning : t.stop}
       onclick={() => build.stop()}
     >
-      <Square size={13} strokeWidth={2} fill={build.running ? "currentColor" : "none"} />
+      <Square size={13} strokeWidth={2} fill={build.running || terminal.running ? "currentColor" : "none"} />
     </button>
   </div>
 

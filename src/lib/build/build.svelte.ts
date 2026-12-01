@@ -7,6 +7,8 @@ import type { Diagnostic } from "$lib/editor/diagnostics";
 import { bottomPanel } from "$lib/panel.svelte";
 import { joinPath, project } from "$lib/project/project.svelte";
 import { settings } from "$lib/settings/settings.svelte";
+import { terminal } from "$lib/terminal.svelte";
+import { tick } from "svelte";
 
 type BuildResult = {
   success: boolean;
@@ -60,6 +62,16 @@ class Build {
 
     const t = i18n.t.run;
     const name = result.executable.split(/[\\/]/).pop() ?? result.executable;
+    if (settings.values.runIn === "integrated") {
+      bottomPanel.show("terminal");
+      await tick(); // the tab shows the terminal, which then knows its size
+      try {
+        await terminal.run(result.executable);
+      } catch (error) {
+        await message(`${format(t.failed, { name })}\n\n${error}`, { kind: "error", title: "cbit" });
+      }
+      return;
+    }
     try {
       // The new window replaces the ones from earlier runs, which only show old output now.
       await invoke("stop_program", { executable: result.executable });
@@ -78,6 +90,7 @@ class Build {
 
   /** Closes the program from the last build if it's still running. */
   async stop() {
+    await terminal.stop();
     this.watch++;
     this.running = false;
     if (this.executable) await invoke("stop_program", { executable: this.executable });

@@ -6,6 +6,9 @@ import { themes } from "$lib/themes/themes.svelte";
 /** The language of new projects and files. */
 export type CodeLanguage = "c" | "cpp";
 
+/** Where Run starts the program: its own console window, or the Terminal tab. */
+export type RunIn = "external" | "integrated";
+
 /** How compiler errors are shown in the editor. */
 export type ErrorDisplay = "inline" | "panel" | "popup";
 
@@ -45,6 +48,7 @@ export type Settings = {
   checkUpdates: boolean;
   /** Language chosen last in the New dialog. */
   codeLanguage: CodeLanguage;
+  runIn: RunIn;
 };
 
 export const FONT_SIZE = { min: 10, max: 32, default: 15 };
@@ -63,12 +67,15 @@ const DEFAULTS: Settings = {
   onboarded: false,
   checkUpdates: true,
   codeLanguage: "c",
+  // The separate window is what students know from Code::Blocks.
+  runIn: "external",
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
   codeFont: [...Object.keys(CODE_FONTS), "custom"],
   errorDisplay: ["inline", "panel", "popup"],
   codeLanguage: ["c", "cpp"],
+  runIn: ["external", "integrated"],
 };
 
 /** Keeps a stored value only if it's valid for that setting (the file is user-editable). */

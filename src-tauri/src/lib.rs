@@ -6,6 +6,7 @@ mod fonts;
 mod lsp;
 mod project;
 pub mod runner;
+mod terminal;
 mod toolchain;
 
 use tauri::Manager;
@@ -14,6 +15,7 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .manage(lsp::LspState::default())
+        .manage(terminal::TerminalState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().resource_dir() {
                 toolchain::use_bundled(&dir);
@@ -54,7 +56,11 @@ pub fn run() {
             lsp::lsp_stop,
             lsp::clangd_available,
             toolchain::clangd_fallback_flags,
-            fonts::system_fonts
+            fonts::system_fonts,
+            terminal::terminal_run,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

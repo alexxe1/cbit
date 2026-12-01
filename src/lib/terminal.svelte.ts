@@ -1,0 +1,115 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
+import { format, i18n } from "$lib/i18n/i18n.svelte";
+
+type Output = { id: number; data: number[] };
+type Exit = { id: number; code: number | null; seconds: number };
+
+function cssVariable(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/** "Process returned 3 (0x3)", dimmed, so it doesn't look like the program's own output. */
+function dim(text: string): string {
+  return `\x1b[2m${text}\x1b[0m`;
+}
+
+/**
+ * The Terminal tab: runs the program in a pseudo-terminal (see terminal.rs). The widget lives
+ * here and not in the component, so the output survives while another tab is showing.
+ */
+class IntegratedTerminal {
+  running = $state(false);
+  private term: Terminal | null = null;
+  private fit = new FitAddon();
+  private runId: number | null = null;
+  private stopped = false;
+  private listening: Promise<unknown> | null = null;
+
+  private widget(): Terminal {
+    if (this.term) return this.term;
+    const term = new Terminal({ convertEol: false, cursorBlink: true, scrollback: 5000 });
+    term.loadAddon(this.fit);
+    term.onData((data) => {
+      if (this.running) invoke("terminal_write", { data });
+    });
+    this.term = term;
+    this.applyStyle();
+    return term;
+  }
+
+  /** Shows the widget in `container` (moving it there if it was showing elsewhere). */
+  attach(container: HTMLElement) {
+    const term = this.widget();
+    if (term.element) container.appendChild(term.element);
+    else term.open(container);
+    this.resize();
+  }
+
+  resize() {
+    if (!this.term?.element?.isConnected || this.term.element.clientWidth === 0) return;
+    this.fit.fit();
+    if (this.running) invoke("terminal_resize", { cols: this.term.cols, rows: this.term.rows });
+  }
+
+  /** Colors and font follow the app theme and the code font. */
+  applyStyle() {
+    if (!this.term) return;
+    this.term.options.fontFamily = cssVariable("--font-mono");
+    this.term.options.fontSize = 14;
+    this.term.options.theme = {
+      background: cssVariable("--surface"),
+      foreground: cssVariable("--text"),
+      cursor: cssVariable("--cursor"),
+      selectionBackground: cssVariable("--selection"),
+    };
+    this.resize();
+  }
+
+  private listen() {
+    this.listening ??= Promise.all([
+      listen<Output>("terminal://output", (event) => {
+        if (event.payload.id === this.runId) this.term?.write(new Uint8Array(event.payload.data));
+      }),
+      listen<Exit>("terminal://exit", (event) => {
+        if (event.payload.id === this.runId) this.finished(event.payload);
+      }),
+    ]);
+    return this.listening;
+  }
+
+  async run(executable: string) {
+    if (!isTauri()) return;
+    await this.listen();
+    const term = this.widget();
+    term.reset();
+    this.stopped = false;
+    this.running = true;
+    this.runId = await invoke<number>("terminal_run", { executable, cols: term.cols, rows: term.rows });
+    term.focus();
+  }
+
+  async stop() {
+    if (!this.running) return;
+    this.stopped = true;
+    this.running = false;
+    await invoke("terminal_stop");
+    this.term?.write(`\r\n${dim(i18n.t.run.stopped)}\r\n`);
+  }
+
+  private finished({ code, seconds }: Exit) {
+    this.running = false;
+    if (this.stopped) return; // stop() already said so
+    const exit = code ?? -1;
+    const text = format(i18n.t.run.finished, {
+      code: String(exit),
+      hex: `0x${(exit >>> 0).toString(16).toUpperCase()}`,
+      time: seconds.toFixed(3),
+    });
+    this.term?.write(`\r\n${dim(text)}\r\n`);
+  }
+}
+
+export const terminal = new IntegratedTerminal();

@@ -11,6 +11,7 @@
   import ThemeChoice from "./settings/ThemeChoice.svelte";
   import FontChoice from "./settings/FontChoice.svelte";
   import ErrorDisplayChoice from "./settings/ErrorDisplayChoice.svelte";
+  import RunChoice from "./settings/RunChoice.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.preferences);
@@ -18,6 +19,7 @@
     { id: "appearance", label: t.appearance },
     { id: "editor", label: t.editor },
     { id: "errors", label: t.errors },
+    { id: "run", label: t.run },
     { id: "updates", label: t.updates },
   ]);
 
@@ -77,6 +79,9 @@
       {:else if preferences.section === "errors"}
         <h3>{t.errorDisplay}</h3>
         <ErrorDisplayChoice />
+      {:else if preferences.section === "run"}
+        <h3>{t.runIn}</h3>
+        <RunChoice />
       {:else}
         <h3>{t.updates}</h3>
         {#if updates.current}<p class="hint">{format(t.currentVersion, { version: updates.current })}</p>{/if}

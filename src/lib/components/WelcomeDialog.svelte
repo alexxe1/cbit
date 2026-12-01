@@ -5,8 +5,9 @@
   import ThemeChoice from "./settings/ThemeChoice.svelte";
   import FontChoice from "./settings/FontChoice.svelte";
   import ErrorDisplayChoice from "./settings/ErrorDisplayChoice.svelte";
+  import RunChoice from "./settings/RunChoice.svelte";
 
-  const STEPS = 3;
+  const STEPS = 4;
   let dialog: HTMLDialogElement;
   let step = $state(1);
 
@@ -28,7 +29,7 @@
 <dialog bind:this={dialog} aria-labelledby="welcome-title" aria-describedby="welcome-intro" onclose={finish}>
   <header>
     <h2 id="welcome-title">
-      {step === 1 ? t.title : step === 2 ? t.codeTitle : t.errorsTitle}
+      {[t.title, t.codeTitle, t.errorsTitle, t.runTitle][step - 1]}
     </h2>
     <span class="dots" role="img" aria-label={format(t.step, { current: step, total: STEPS })}>
       {#each { length: STEPS } as _, i}<span class:on={i + 1 === step}></span>{/each}
@@ -44,9 +45,12 @@
   {:else if step === 2}
     <p id="welcome-intro" class="intro">{t.codeIntro}</p>
     <FontChoice />
-  {:else}
+  {:else if step === 3}
     <p id="welcome-intro" class="intro">{p.errorDisplay}</p>
     <ErrorDisplayChoice />
+  {:else}
+    <p id="welcome-intro" class="intro">{t.runIntro}</p>
+    <RunChoice />
   {/if}
 
   <footer>

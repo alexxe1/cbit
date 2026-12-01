@@ -4,8 +4,14 @@
   import { build } from "$lib/build/build.svelte";
   import ProblemsList from "./ProblemsList.svelte";
   import BuildLog from "./BuildLog.svelte";
+  import TerminalView from "./TerminalView.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
+  import { terminal } from "$lib/terminal.svelte";
 
-  const tabs: PanelTab[] = ["problems", "buildLog"];
+  // The Terminal tab is only there for programs that run inside cbit.
+  const tabs = $derived<PanelTab[]>(
+    settings.values.runIn === "integrated" || terminal.running ? ["problems", "buildLog", "terminal"] : ["problems", "buildLog"],
+  );
   const problemCount = $derived(build.errorCount + build.warningCount);
 </script>
 
@@ -30,6 +36,8 @@
   <div class="content">
     {#if bottomPanel.activeTab === "problems"}
       <ProblemsList />
+    {:else if bottomPanel.activeTab === "terminal" && tabs.includes("terminal")}
+      <TerminalView />
     {:else}
       <BuildLog />
     {/if}
