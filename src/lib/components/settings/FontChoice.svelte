@@ -9,7 +9,7 @@
   const uid = $props.id();
   const t = $derived(i18n.t.preferences);
   const fonts = $derived<{ id: CodeFont; name: string; hint?: string; recommended?: boolean }[]>([
-    { id: "atkinson", name: "Atkinson Hyperlegible Mono", hint: t.atkinsonHint, recommended: true },
+    { id: "atkinson", name: "Atkinson Hyperlegible Mono", recommended: true },
     { id: "jetbrains", name: "JetBrains Mono" },
     { id: "system", name: t.systemFont },
     { id: "custom", name: t.otherFont },

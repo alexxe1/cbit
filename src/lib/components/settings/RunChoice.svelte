@@ -4,9 +4,9 @@
 
   const uid = $props.id();
   const t = $derived(i18n.t.preferences);
-  const places = $derived<{ id: RunIn; label: string; hint: string }[]>([
-    { id: "external", label: t.runExternal, hint: t.runExternalHint },
-    { id: "integrated", label: t.runIntegrated, hint: t.runIntegratedHint },
+  const places = $derived<{ id: RunIn; label: string }[]>([
+    { id: "external", label: t.runExternal },
+    { id: "integrated", label: t.runIntegrated },
   ]);
 </script>
 
@@ -30,7 +30,6 @@
         {/if}
       </span>
       <span class="choice-label">{place.label}</span>
-      <span class="choice-hint">{place.hint}</span>
     </label>
   {/each}
 </div>

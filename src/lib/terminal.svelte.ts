@@ -24,7 +24,8 @@ class IntegratedTerminal {
   running = $state(false);
   private term: Terminal | null = null;
   private fit = new FitAddon();
-  private runId: number | null = null;
+  /** Events carry the run's id, so late output from an earlier run is ignored. */
+  private runId = 0;
   private stopped = false;
   private listening: Promise<unknown> | null = null;
 
@@ -87,7 +88,9 @@ class IntegratedTerminal {
     term.reset();
     this.stopped = false;
     this.running = true;
-    this.runId = await invoke<number>("terminal_run", { executable, cols: term.cols, rows: term.rows });
+    // Chosen before starting: a short program can finish before terminal_run returns.
+    const id = ++this.runId;
+    await invoke("terminal_run", { id, executable, cols: term.cols, rows: term.rows });
     term.focus();
   }
 

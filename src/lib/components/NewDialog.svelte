@@ -96,24 +96,28 @@
   }
 </script>
 
+{#snippet languageChoice()}
+  <fieldset class="languages">
+    <legend class="field-label">{t.language}</legend>
+    {#each [{ id: "c", name: "C" }, { id: "cpp", name: "C++" }] as const as language (language.id)}
+      <label class="choice">
+        <input
+          type="radio"
+          name="new-language-{uid}"
+          value={language.id}
+          checked={settings.values.codeLanguage === language.id}
+          onchange={() => settings.set("codeLanguage", language.id)}
+        />
+        <span class="choice-label">{language.name}</span>
+      </label>
+    {/each}
+  </fieldset>
+{/snippet}
+
 <dialog bind:this={dialog} aria-labelledby="new-dialog-title" onclose={() => newDialog.close()}>
   {#if newDialog.step === "choose"}
     <h2 id="new-dialog-title">{t.title}</h2>
-    <fieldset class="languages">
-      <legend class="field-label">{t.language}</legend>
-      {#each [{ id: "c", name: "C" }, { id: "cpp", name: "C++" }] as const as language (language.id)}
-        <label class="choice">
-          <input
-            type="radio"
-            name="new-language-{uid}"
-            value={language.id}
-            checked={settings.values.codeLanguage === language.id}
-            onchange={() => settings.set("codeLanguage", language.id)}
-          />
-          <span class="choice-label">{language.name}</span>
-        </label>
-      {/each}
-    </fieldset>
+    {@render languageChoice()}
     <div class="options">
       <button class="option" onclick={() => (newDialog.step = "project")}>
         <FolderPlus size={22} strokeWidth={1.5} />
@@ -135,6 +139,8 @@
     </div>
   {:else}
     <h2 id="new-dialog-title">{t.project}</h2>
+    <!-- Also here: the sidebar's "New project" opens this step directly. -->
+    {@render languageChoice()}
     <form onsubmit={createProject}>
       <label for="project-name">{t.name}</label>
       <!-- svelte-ignore a11y_autofocus -->

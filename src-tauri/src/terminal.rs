@@ -8,16 +8,12 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const OUTPUT_EVENT: &str = "terminal://output";
 const EXIT_EVENT: &str = "terminal://exit";
-
-/// Each run gets an id, so output that arrives late from an earlier run can be told apart.
-static NEXT_RUN: AtomicU64 = AtomicU64::new(1);
 
 struct Session {
     id: u64,
@@ -111,16 +107,18 @@ where
     Ok(Session { id, master: pty.master, writer, killer })
 }
 
+/// `id` comes from the frontend, which knows it before the program starts: a short program can
+/// print everything and end before this command returns, and its events must not be dropped.
 #[tauri::command]
 pub fn terminal_run(
     app: AppHandle,
     state: State<TerminalState>,
+    id: u64,
     executable: String,
     cols: u16,
     rows: u16,
-) -> Result<u64, String> {
+) -> Result<(), String> {
     stop_session(&state);
-    let id = NEXT_RUN.fetch_add(1, Ordering::Relaxed);
     let (emitter, finisher, waiter) = (app.clone(), app.clone(), app);
     let callbacks = Callbacks {
         output: move |data: &[u8]| {
@@ -141,7 +139,7 @@ pub fn terminal_run(
     };
     let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
     *state.0.lock().unwrap() = Some(spawn(id, &executable, size, callbacks)?);
-    Ok(id)
+    Ok(())
 }
 
 /// Keys typed in the terminal (already encoded by the terminal widget: Enter is "\r").
