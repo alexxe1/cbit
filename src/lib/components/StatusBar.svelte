@@ -68,6 +68,8 @@
     padding: 0 4px;
     color: var(--text-muted);
     font-size: var(--text-sm);
+    /* Line and column numbers keep their width as they change. */
+    font-variant-numeric: tabular-nums;
   }
 
   .missing {

@@ -47,6 +47,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
+      - name: Release notes from CHANGELOG.md
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<END_OF_NOTES"
+            node scripts/release-notes.mjs "${{ github.ref_name }}"
+            echo "END_OF_NOTES"
+          } >> "$GITHUB_OUTPUT"
       - name: Bundled compiler and clangd
         if: matrix.toolchain
         run: node scripts/fetch-toolchain.mjs ${{ matrix.toolchain }}
@@ -58,6 +67,8 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: cbit ${{ github.ref_name }}
+          # Also the notes the in-app update dialog shows.
+          releaseBody: ${{ steps.notes.outputs.body }}
           # Not a pre-release: installed copies only look at GitHub's "latest" release.
           releaseDraft: true
           includeUpdaterJson: true
