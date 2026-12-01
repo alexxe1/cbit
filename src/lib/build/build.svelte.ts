@@ -134,7 +134,7 @@ class Build {
 
     const doc = workspace.active;
     if (!doc) return null;
-    if (!/\.c$/i.test(doc.name)) {
+    if (!/\.(c|cc|cpp|cxx|c\+\+)$/i.test(doc.name)) {
       this.fail(t.notCSource);
       return null;
     }

@@ -6,7 +6,15 @@
   import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { project } from "$lib/project/project.svelte";
   import { projectSettings } from "$lib/project/projectSettings.svelte";
-  import { C_STANDARDS, WARNING_FLAGS, joinFlags, splitFlags, type FlagChoices } from "$lib/project/compilerFlags";
+  import {
+    CPP_STANDARDS,
+    C_STANDARDS,
+    WARNING_FLAGS,
+    joinFlags,
+    splitFlags,
+    type FlagChoices,
+  } from "$lib/project/compilerFlags";
+  import type { Entry } from "$lib/project/project.svelte";
   import { isWithinPath, samePath, workspace } from "$lib/editor/workspace.svelte";
   import { languageServer } from "$lib/editor/languageServer.svelte";
 
@@ -20,7 +28,7 @@
 
   let file = $state("");
   let name = $state("");
-  let choices = $state<FlagChoices>({ warnings: [], standard: "", debug: false, other: "" });
+  let choices = $state<FlagChoices>({ warnings: [], standard: "", cppStandard: "", debug: false, other: "" });
   let libs = $state<string[]>([]);
   let includeDirs = $state<string[]>([]);
   let addingLib = $state(false);
@@ -32,6 +40,13 @@
 
   const warningLabels = $derived<Record<string, string>>({ "-Wall": t.wall, "-Wextra": t.wextra, "-Werror": t.werror });
   const standardLabels: Record<string, string> = { c89: "C89 (ANSI)", c99: "C99", c11: "C11", c17: "C17" };
+
+  /** Only projects with C++ (or C) files see that language's standard. */
+  function hasFiles(entries: Entry[], extension: RegExp): boolean {
+    return entries.some((entry) => (entry.isDir ? hasFiles(entry.children, extension) : extension.test(entry.name)));
+  }
+  const showCStandard = $derived(hasFiles(project.tree, /\.c$/i) || !!choices.standard);
+  const showCppStandard = $derived(hasFiles(project.tree, /\.(cc|cpp|cxx|c\+\+)$/i) || !!choices.cppStandard);
   const libLabels = $derived<Record<string, string>>({ m: t.libMath, pthread: t.libThreads });
 
   $effect(() => {
@@ -181,15 +196,28 @@
             {/each}
           </fieldset>
 
-          <section>
-            <label class="heading" for="{uid}-standard">{t.standard}</label>
-            <select id="{uid}-standard" name="standard" bind:value={choices.standard}>
-              <option value="">{t.standardDefault}</option>
-              {#each C_STANDARDS as standard (standard)}
-                <option value={standard}>{standardLabels[standard]}</option>
-              {/each}
-            </select>
-          </section>
+          {#if showCStandard || !showCppStandard}
+            <section>
+              <label class="heading" for="{uid}-standard">{t.standard}</label>
+              <select id="{uid}-standard" name="standard" bind:value={choices.standard}>
+                <option value="">{t.standardDefault}</option>
+                {#each C_STANDARDS as standard (standard)}
+                  <option value={standard}>{standardLabels[standard]}</option>
+                {/each}
+              </select>
+            </section>
+          {/if}
+          {#if showCppStandard}
+            <section>
+              <label class="heading" for="{uid}-cpp-standard">{t.cppStandard}</label>
+              <select id="{uid}-cpp-standard" name="cpp-standard" bind:value={choices.cppStandard}>
+                <option value="">{t.cppStandardDefault}</option>
+                {#each CPP_STANDARDS as standard (standard)}
+                  <option value={standard}>{standard.toUpperCase()}</option>
+                {/each}
+              </select>
+            </section>
+          {/if}
 
           <label class="check">
             <input type="checkbox" bind:checked={choices.debug} />

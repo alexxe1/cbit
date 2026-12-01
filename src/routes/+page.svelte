@@ -37,6 +37,7 @@
     showDiagnostics: (path, diagnostics) => workspace.showLiveDiagnostics(path, diagnostics),
     reattach: () => workspace.reattachLanguageServer(),
     untitledFolder: () => project.current?.root ?? tempFolder,
+    isProject: (root) => !!project.current && samePath(root, project.current.root),
     rootFor: (path) => (project.current && project.contains(path) ? project.current.root : parentDir(path)),
     compileCommandsFor: async (root) =>
       project.current && samePath(root, project.current.root)

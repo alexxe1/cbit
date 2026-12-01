@@ -40,7 +40,8 @@
           "gcc"
         ],
         "recommends": [
-          "clangd"
+          "clangd",
+          "g++"
         ]
       },
       "rpm": {

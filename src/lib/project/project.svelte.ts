@@ -96,9 +96,9 @@ class ProjectState {
   }
 
   /** Returns an error code for the wizard to show, or null on success. */
-  async create(parent: string, name: string): Promise<string | null> {
+  async create(parent: string, name: string, cpp: boolean): Promise<string | null> {
     try {
-      const project = await invoke<Project>("create_project", { parent, name });
+      const project = await invoke<Project>("create_project", { parent, name, cpp });
       await this.open(project.file);
       return null;
     } catch (error) {
@@ -182,11 +182,19 @@ class ProjectState {
     this.creating = kind;
   }
 
+  /** For a name typed without extension: .cpp in a C++-only project, .c otherwise. */
+  private sourceExtension(): string {
+    const has = (entries: Entry[], extension: RegExp): boolean =>
+      entries.some((entry) => (entry.isDir ? has(entry.children, extension) : extension.test(entry.name)));
+    const cpp = has(this.tree, /\.(cc|cpp|cxx|c\+\+)$/i);
+    return cpp && !has(this.tree, /\.c$/i) ? ".cpp" : ".c";
+  }
+
   /** Creates a file or folder in the target folder. Returns an error code, or null on success. */
   async createEntry(name: string): Promise<string | null> {
     const kind = this.creating;
     if (!kind) return null;
-    if (kind === "file" && !name.includes(".")) name += ".c";
+    if (kind === "file" && !name.includes(".")) name += this.sourceExtension();
     const path = joinPath(this.targetDir, name);
 
     try {

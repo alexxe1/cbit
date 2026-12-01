@@ -3,6 +3,9 @@ import { load, type Store } from "@tauri-apps/plugin-store";
 import { i18n } from "$lib/i18n/i18n.svelte";
 import { themes } from "$lib/themes/themes.svelte";
 
+/** The language of new projects and files. */
+export type CodeLanguage = "c" | "cpp";
+
 /** How compiler errors are shown in the editor. */
 export type ErrorDisplay = "inline" | "panel" | "popup";
 
@@ -40,6 +43,8 @@ export type Settings = {
   onboarded: boolean;
   /** Look for a new version when cbit starts. */
   checkUpdates: boolean;
+  /** Language chosen last in the New dialog. */
+  codeLanguage: CodeLanguage;
 };
 
 export const FONT_SIZE = { min: 10, max: 32, default: 15 };
@@ -57,11 +62,13 @@ const DEFAULTS: Settings = {
   recentProjects: [],
   onboarded: false,
   checkUpdates: true,
+  codeLanguage: "c",
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
   codeFont: [...Object.keys(CODE_FONTS), "custom"],
   errorDisplay: ["inline", "panel", "popup"],
+  codeLanguage: ["c", "cpp"],
 };
 
 /** Keeps a stored value only if it's valid for that setting (the file is user-editable). */

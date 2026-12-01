@@ -14,7 +14,16 @@ import { EditorView, ViewPlugin, keymap } from "@codemirror/view";
 import type { Diagnostic, Severity } from "./diagnostics";
 import { hoverDocumentation } from "./hover";
 
-const C_LIKE = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i;
+const C_LIKE = /\.(c|h|cc|cpp|cxx|c\+\+|hh|hpp|hxx)$/i;
+
+type Mode = "c" | "cpp";
+
+/** C or C++ by extension; a .h fits either, so it doesn't decide. */
+function modeOf(name: string): Mode | null {
+  if (/\.c$/i.test(name)) return "c";
+  if (/\.(cc|cpp|cxx|c\+\+|hh|hpp|hxx)$/i.test(name)) return "cpp";
+  return null;
+}
 
 /** How long after the last keystroke edits are sent to clangd (which then re-checks the file). */
 const SYNC_DELAY_MS = 300;
@@ -68,6 +77,8 @@ export type LspHost = {
   reattach(): void;
   /** The project folder a file belongs to (its own folder for single files). */
   rootFor(path: string): string;
+  /** Whether the folder is the open project's, whose compile commands tell clangd each file's language. */
+  isProject(root: string): boolean;
   /** Where an unsaved file pretends to be: the open project's folder, else a temporary one. */
   untitledFolder(): string | null;
   /** Writes compile_commands.json for that root, if it's a project; returns its folder. */
@@ -173,7 +184,9 @@ class LanguageServer {
   private host: LspHost | null = null;
   private unlisten: UnlistenFn[] = [];
   /** Where the bundled compiler's headers are (Windows installer); empty elsewhere. */
-  private fallbackFlags: string[] = [];
+  private fallbackFlags: Record<Mode, string[]> = { c: [], cpp: [] };
+  /** What files without compile commands (single files, headers) are taken as. */
+  private mode: Mode = "c";
   /** When clangd was restarted after exiting on its own, to give up if it keeps crashing. */
   private restarts: number[] = [];
 
@@ -187,19 +200,20 @@ class LanguageServer {
       this.status = "unavailable";
       return;
     }
-    const [available, flags] = await Promise.all([
+    const [available, c, cpp] = await Promise.all([
       invoke<boolean>("clangd_available"),
-      invoke<string[]>("clangd_fallback_flags"),
+      invoke<string[]>("clangd_fallback_flags", { cpp: false }),
+      invoke<string[]>("clangd_fallback_flags", { cpp: true }),
     ]);
-    this.fallbackFlags = flags;
+    this.fallbackFlags = { c, cpp };
     this.status = available ? "off" : "unavailable";
   }
 
   /** Editor extension for a document; empty when clangd can't help with it. */
   extensionFor(path: string | null, name: string): Extension {
     if (!path || !C_LIKE.test(name) || this.status === "unavailable" || this.status === "unknown") return [];
-    const client = this.clientFor(path);
-    return client ? client.plugin(pathToUri(path), /\.[ch]$/i.test(name) ? "c" : "cpp") : [];
+    const client = this.clientFor(path, name);
+    return client ? client.plugin(pathToUri(path), modeOf(name) === "cpp" ? "cpp" : "c") : [];
   }
 
   /** The project's .cbit was saved: its include folders or flags may have changed. */
@@ -240,11 +254,18 @@ class LanguageServer {
   }
 
   /** One clangd per project (or per folder, for single files); started on first use. */
-  private clientFor(path: string): LSPClient | null {
+  private clientFor(path: string, name: string): LSPClient | null {
     const host = this.host;
     if (!host) return null;
     const root = host.rootFor(path);
-    if (this.client && this.root === root) return this.client;
+    // Single files have no compile commands, and C mode (-xc) would read a .cpp as C. C++ mode
+    // still reads .c files as C, so it only ever switches from C to C++, never back.
+    const toCpp = modeOf(name) === "cpp" && this.mode === "c" && !host.isProject(root);
+    if (this.client && this.root === root && !toCpp) return this.client;
+    const switching = this.client !== null && this.root === root;
+    this.mode = this.root === root && this.mode === "cpp" ? "cpp" : (modeOf(name) ?? "c");
+    // The files already open were tied to the clangd being replaced.
+    if (switching) queueMicrotask(() => host.reattach());
 
     this.stop();
     const client = new LSPClient({
@@ -254,7 +275,9 @@ class LanguageServer {
       timeout: REQUEST_TIMEOUT_MS,
       // Files clangd has no compile command for (headers, new files, single files) default to
       // C++; in a C project that drags C++'s standard library into completion.
-      initializationOptions: { fallbackFlags: [...(/\.[ch]$/i.test(path) ? ["-xc"] : []), ...this.fallbackFlags] },
+      initializationOptions: {
+        fallbackFlags: this.mode === "c" ? ["-xc", ...this.fallbackFlags.c] : this.fallbackFlags.cpp,
+      },
       extensions: [
         serverCompletion({ override: true }),
         hoverDocumentation,

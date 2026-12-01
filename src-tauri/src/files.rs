@@ -105,7 +105,7 @@ fn include_guard(file_name: &str) -> String {
 fn initial_contents(path: &Path) -> String {
     let is_header = path
         .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("h"));
+        .is_some_and(|ext| ["h", "hpp", "hh", "hxx"].iter().any(|h| ext.eq_ignore_ascii_case(h)));
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy())

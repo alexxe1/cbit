@@ -2,20 +2,22 @@
 
 <h1 align="center">cbit</h1>
 
-A lightweight desktop IDE for learning C, made to replace Code::Blocks in university courses.
+A lightweight desktop IDE for learning C and C++, made to replace Code::Blocks in university courses.
 Open a file or a project, press **Run** (F9), and your program runs in its own console window.
 
 ![cbit with a C project open, in the dark Chalkboard theme](docs/screenshot.png)
 
-- **Projects without setup:** a project is a plain folder. Every `.c` file in it is built, with
-  incremental builds. Compiler options, libraries and include folders are set in a dialog.
+- **Projects without setup:** a project is a plain folder. Every `.c` and `.cpp` file in it is
+  built (C with gcc, C++ with g++, both can be mixed), with incremental builds. Compiler options,
+  standards, libraries and include folders are set in a dialog.
 - **Clear errors:** gcc's errors and warnings appear next to the line that caused them, in a
   Problems list, or in a popup.
 - **Help while you type** (with clangd): completion, function documentation, live errors and
   go to definition (F12).
 - **Made for classrooms:** fonts that tell `l`, `1` and `I` apart and stay readable on a
   projector, a dark "Chalkboard" and a light "Notebook" theme, and English and Spanish.
-- **Windows includes everything:** the installer comes with the GCC compiler and clangd.
+- **Updates itself:** cbit tells you when there's a new version and installs it if you agree.
+- **Windows includes everything:** the installer comes with GCC (C and C++) and clangd.
 
 ## Download
 
@@ -25,7 +27,7 @@ Get the latest version from [Releases](../../releases).
 | --- | --- | --- |
 | Windows 10/11, 64-bit (recommended) | `cbit_*_x64-setup.exe` | Includes GCC and clangd. |
 | Windows 10/11, 32-bit | `cbit_*_x86-setup.exe` | Includes GCC; no clangd (there's no official 32-bit build). |
-| Linux | `.deb`, `.rpm` or `.AppImage` | Uses the system's `gcc`; install `clangd` for completion. |
+| Linux | `.deb`, `.rpm` or `.AppImage` | Uses the system's `gcc` (and `g++` for C++); install `clangd` for completion. |
 | macOS 11 or later | `.dmg` | Uses Apple's compiler: run `xcode-select --install` once. |
 
 The installers aren't signed yet, so the first time:

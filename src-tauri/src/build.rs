@@ -6,6 +6,45 @@ use std::time::Instant;
 
 const COMPILER: &str = "gcc";
 
+/// The language of a source file decides the compiler: gcc for C, g++ for C++.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    C,
+    Cpp,
+}
+
+impl Language {
+    /// By extension; None for files that aren't C or C++ sources (headers included).
+    pub fn of(path: &Path) -> Option<Self> {
+        let extension = path.extension()?.to_string_lossy().to_lowercase();
+        match extension.as_str() {
+            "c" => Some(Self::C),
+            "cpp" | "cc" | "cxx" | "c++" => Some(Self::Cpp),
+            _ => None,
+        }
+    }
+
+    pub fn compiler(self) -> &'static str {
+        match self {
+            Self::C => COMPILER,
+            Self::Cpp => "g++",
+        }
+    }
+
+    /// A project's flags hold the standard of each language (-std=c11, -std=c++17); each
+    /// compiler only gets its own, since gcc warns about the other one.
+    pub fn own_flags(self, flags: &[String]) -> Vec<String> {
+        flags
+            .iter()
+            .filter(|flag| match flag.strip_prefix("-std=") {
+                Some(standard) => standard.contains("++") == (self == Self::Cpp),
+                None => true,
+            })
+            .cloned()
+            .collect()
+    }
+}
+
 /// Error code the frontend turns into a translated message.
 const COMPILER_NOT_FOUND: &str = "compiler-not-found";
 
@@ -69,9 +108,10 @@ pub fn with_exe_extension(path: PathBuf) -> PathBuf {
     }
 }
 
-/// Runs gcc inside `dir`.
-pub fn gcc(dir: &Path, args: &[String]) -> Result<GccRun, String> {
-    let mut command = crate::toolchain::background_command(COMPILER);
+/// Runs gcc (or g++, for C++) inside `dir`.
+pub fn gcc(dir: &Path, language: Language, args: &[String]) -> Result<GccRun, String> {
+    let compiler = language.compiler();
+    let mut command = crate::toolchain::background_command(compiler);
     // A localized gcc prints "aviso:" instead of "warning:", which would break parsing.
     command.args(args).current_dir(dir).env("LC_ALL", "C");
 
@@ -87,13 +127,14 @@ pub fn gcc(dir: &Path, args: &[String]) -> Result<GccRun, String> {
     Ok(GccRun {
         success: output.status.success(),
         exit_code: output.status.code(),
-        command: format!("{COMPILER} {}", args.join(" ")),
+        command: format!("{compiler} {}", args.join(" ")),
         output: text,
     })
 }
 
-/// Compiles a single C file next to itself (main.c -> main / main.exe).
+/// Compiles a single C or C++ file next to itself (main.c -> main / main.exe).
 fn compile_file(source: &Path) -> Result<BuildResult, String> {
+    let language = Language::of(source).ok_or("not-a-source")?;
     let executable = with_exe_extension(source.with_extension(""));
     let mut args = vec![
         source.to_string_lossy().into_owned(),
@@ -106,7 +147,7 @@ fn compile_file(source: &Path) -> Result<BuildResult, String> {
 
     let started = Instant::now();
     let dir = source.parent().unwrap_or(Path::new("."));
-    let run = gcc(dir, &args)?;
+    let run = gcc(dir, language, &args)?;
     Ok(BuildResult::from_runs(vec![run], String::new(), dir, executable, started))
 }
 
@@ -162,6 +203,41 @@ pub mod tests {
 
     pub fn has_gcc() -> bool {
         compiler_version().is_some()
+    }
+
+    pub fn has_gxx() -> bool {
+        crate::toolchain::background_command("g++").arg("--version").output().is_ok_and(|o| o.status.success())
+    }
+
+    #[test]
+    fn language_comes_from_the_extension() {
+        assert_eq!(Language::of(Path::new("main.c")), Some(Language::C));
+        assert_eq!(Language::of(Path::new("Main.CPP")), Some(Language::Cpp));
+        assert_eq!(Language::of(Path::new("lista.cc")), Some(Language::Cpp));
+        assert_eq!(Language::of(Path::new("lista.h")), None);
+        assert_eq!(Language::of(Path::new("notas.txt")), None);
+    }
+
+    #[test]
+    fn each_language_keeps_only_its_own_standard() {
+        let flags: Vec<String> = ["-Wall", "-std=c11", "-std=c++17", "-g"].map(String::from).to_vec();
+        assert_eq!(Language::C.own_flags(&flags), ["-Wall", "-std=c11", "-g"]);
+        assert_eq!(Language::Cpp.own_flags(&flags), ["-Wall", "-std=c++17", "-g"]);
+    }
+
+    #[test]
+    fn a_single_cpp_file_builds_with_gxx() {
+        if !has_gxx() {
+            return;
+        }
+        let dir = temp_dir("single-cpp");
+        let source = dir.join("hola.cpp");
+        fs::write(&source, "#include <iostream>\nint main() { std::cout << \"hola\" << std::endl; }\n").unwrap();
+        let result = compile_file(&source).unwrap();
+        assert!(result.success, "{}", result.output);
+        assert!(result.command.starts_with("g++ "), "{}", result.command);
+        assert!(Path::new(&result.executable).is_file());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

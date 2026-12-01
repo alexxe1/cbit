@@ -95,9 +95,10 @@ class Workspace {
     this.view = null;
   }
 
-  newFile() {
+  newFile(extension: "c" | "cpp" = "c") {
     this.untitledCount += 1;
-    this.add(null, `untitled-${this.untitledCount}.c`, { contents: "", encoding: "utf-8", crlf: false });
+    const name = `untitled-${this.untitledCount}.${extension}`;
+    this.add(null, name, { contents: "", encoding: "utf-8", crlf: false });
   }
 
   /**

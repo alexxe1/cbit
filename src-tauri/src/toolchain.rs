@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
+use crate::build::Language;
+
 /// Where the installer puts the toolchain, inside the resource folder.
 const TOOLCHAIN_DIR: &str = "toolchain";
 
@@ -59,11 +61,19 @@ pub fn bundled_gcc() -> Option<&'static Path> {
     BUNDLED_GCC.get().map(PathBuf::as_path)
 }
 
+/// A language's compiler: the bundled one (gcc.exe or g++.exe), else the system's by name.
+fn compiler_path(language: Language) -> PathBuf {
+    match bundled_gcc() {
+        Some(gcc) => gcc.with_file_name(exe(language.compiler())),
+        None => PathBuf::from(language.compiler()),
+    }
+}
+
 /// The compiler as compile_commands.json names it. clangd runs it (--query-driver) to learn
 /// where its headers are, so the bundled one needs its full path. Forward slashes, so it
 /// matches the --query-driver glob exactly; Windows accepts them.
-pub fn gcc_for_clangd() -> String {
-    bundled_gcc().map_or("gcc".into(), |gcc| gcc.to_string_lossy().replace('\\', "/"))
+pub fn compiler_for_clangd(language: Language) -> String {
+    compiler_path(language).to_string_lossy().replace('\\', "/")
 }
 
 /// gcc's system include folders, from the list `gcc -v` prints while preprocessing.
@@ -78,13 +88,15 @@ fn parse_include_dirs(verbose: &str) -> Vec<String> {
 }
 
 /// Flags clangd needs for files without compile commands (single files, new headers) to find
-/// the bundled MinGW's headers; it would look for Visual Studio's otherwise.
-fn fallback_flags_for(gcc: &Path) -> Vec<String> {
+/// the bundled MinGW's headers; it would look for Visual Studio's otherwise. C++ adds its own
+/// standard library headers to the list.
+fn fallback_flags_for(compiler: &Path, language: Language) -> Vec<String> {
     let run = |args: &[&str]| -> Option<std::process::Output> {
-        background_command(gcc).args(args).stdin(Stdio::null()).output().ok()
+        background_command(compiler).args(args).stdin(Stdio::null()).output().ok()
     };
+    let source_type = if language == Language::Cpp { "-xc++" } else { "-xc" };
     let Some(target) = run(&["-dumpmachine"]) else { return Vec::new() };
-    let Some(verbose) = run(&["-xc", "-E", "-v", "-"]) else { return Vec::new() };
+    let Some(verbose) = run(&[source_type, "-E", "-v", "-"]) else { return Vec::new() };
     let mut flags = vec![format!("--target={}", String::from_utf8_lossy(&target.stdout).trim())];
     for dir in parse_include_dirs(&String::from_utf8_lossy(&verbose.stderr)) {
         flags.push("-isystem".into());
@@ -95,8 +107,12 @@ fn fallback_flags_for(gcc: &Path) -> Vec<String> {
 
 /// Empty without a bundled compiler: clangd finds the system's headers by itself.
 #[tauri::command]
-pub fn clangd_fallback_flags() -> Vec<String> {
-    bundled_gcc().map(fallback_flags_for).unwrap_or_default()
+pub fn clangd_fallback_flags(cpp: bool) -> Vec<String> {
+    let language = if cpp { Language::Cpp } else { Language::C };
+    if bundled_gcc().is_none() {
+        return Vec::new();
+    }
+    fallback_flags_for(&compiler_path(language), language)
 }
 
 #[cfg(test)]
@@ -124,7 +140,7 @@ mod tests {
         if gcc.is_empty() {
             return;
         }
-        let flags = fallback_flags_for(Path::new(&gcc));
+        let flags = fallback_flags_for(Path::new(&gcc), Language::C);
         assert!(flags[0].starts_with("--target="), "{flags:?}");
         assert!(flags.iter().any(|f| f == "-isystem"), "{flags:?}");
     }

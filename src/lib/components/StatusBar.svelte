@@ -9,6 +9,7 @@
   const language = $derived.by(() => {
     const name = workspace.active?.name ?? "";
     if (/\.[ch]$/i.test(name)) return "C";
+    if (/\.(cc|cpp|cxx|c\+\+|hh|hpp|hxx)$/i.test(name)) return "C++";
     if (/\.cbit$/i.test(name)) return "TOML";
     return null;
   });

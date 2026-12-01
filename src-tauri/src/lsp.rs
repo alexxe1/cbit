@@ -103,7 +103,9 @@ pub fn lsp_start(
     let mut command = crate::toolchain::background_command(&clangd);
     command.args(CLANGD_ARGS);
     if crate::toolchain::bundled_gcc().is_some() {
-        command.arg(format!("--query-driver={}", crate::toolchain::gcc_for_clangd()));
+        use crate::{build::Language, toolchain::compiler_for_clangd};
+        let drivers = [compiler_for_clangd(Language::C), compiler_for_clangd(Language::Cpp)];
+        command.arg(format!("--query-driver={}", drivers.join(",")));
     }
     if let Some(dir) = compile_commands_dir {
         command.arg(format!("--compile-commands-dir={dir}"));

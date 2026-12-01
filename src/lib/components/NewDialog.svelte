@@ -6,11 +6,13 @@
   import { workspace } from "$lib/editor/workspace.svelte";
   import { joinPath, project } from "$lib/project/project.svelte";
   import { newDialog } from "$lib/project/newDialog.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
 
   const LOCATION_KEY = "cbit.projectsDir";
   // Same rule as is_valid_name in src-tauri/src/project.rs.
   const VALID_NAME = /^[\p{L}\p{N} ._-]{1,64}$/u;
 
+  const uid = $props.id();
   let dialog: HTMLDialogElement;
   let nameInput = $state<HTMLInputElement>();
   let name = $state("");
@@ -58,7 +60,7 @@
 
   function newFile() {
     newDialog.close();
-    workspace.newFile();
+    workspace.newFile(settings.values.codeLanguage);
   }
 
   async function createProject(event: SubmitEvent) {
@@ -75,7 +77,7 @@
     }
 
     creating = true;
-    const failure = await project.create(location, trimmed);
+    const failure = await project.create(location, trimmed, settings.values.codeLanguage === "cpp");
     creating = false;
 
     if (failure === "already-exists") error = t.alreadyExists;
@@ -97,6 +99,21 @@
 <dialog bind:this={dialog} aria-labelledby="new-dialog-title" onclose={() => newDialog.close()}>
   {#if newDialog.step === "choose"}
     <h2 id="new-dialog-title">{t.title}</h2>
+    <fieldset class="languages">
+      <legend class="field-label">{t.language}</legend>
+      {#each [{ id: "c", name: "C" }, { id: "cpp", name: "C++" }] as const as language (language.id)}
+        <label class="choice">
+          <input
+            type="radio"
+            name="new-language-{uid}"
+            value={language.id}
+            checked={settings.values.codeLanguage === language.id}
+            onchange={() => settings.set("codeLanguage", language.id)}
+          />
+          <span class="choice-label">{language.name}</span>
+        </label>
+      {/each}
+    </fieldset>
     <div class="options">
       <button class="option" onclick={() => (newDialog.step = "project")}>
         <FolderPlus size={22} strokeWidth={1.5} />
@@ -184,6 +201,26 @@
     margin: 0 0 14px;
     font-size: 16px;
     font-weight: 600;
+  }
+
+  .languages {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 12px;
+    padding: 0;
+    border: none;
+  }
+
+  .languages legend {
+    float: left;
+    margin: 0 8px 0 0;
+  }
+
+  .languages .choice {
+    min-width: 64px;
+    padding: 5px 12px;
+    text-align: center;
   }
 
   .options {

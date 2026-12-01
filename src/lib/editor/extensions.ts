@@ -7,7 +7,7 @@ import { cbitEditorTheme } from "./theme";
 import { tabKeymap } from "./indent";
 import { diagnosticsExtension } from "./diagnostics";
 
-const C_LIKE = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i;
+const C_LIKE = /\.(c|h|cc|cpp|cxx|c\+\+|hh|hpp|hxx)$/i;
 
 /** Holds clangd's extension, so a restarted clangd can replace it in files already open. */
 export const languageServerSlot = new Compartment();

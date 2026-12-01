@@ -16,8 +16,8 @@
   const fileIndent = $derived(PADDING + CHEVRON + depth * INDENT);
 
   function kind(name: string): "source" | "header" | "other" {
-    if (/\.c$/i.test(name)) return "source";
-    if (/\.h$/i.test(name)) return "header";
+    if (/\.(c|cc|cpp|cxx|c\+\+)$/i.test(name)) return "source";
+    if (/\.(h|hh|hpp|hxx)$/i.test(name)) return "header";
     return "other";
   }
 
