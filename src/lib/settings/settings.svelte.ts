@@ -1,4 +1,4 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { load, type Store } from "@tauri-apps/plugin-store";
 import { i18n } from "$lib/i18n/i18n.svelte";
 import { themes } from "$lib/themes/themes.svelte";
@@ -131,6 +131,8 @@ class SettingsState {
     const { theme, language, fontSize, codeFont, customFont, ligatures, errorDisplay } = this.values;
     themes.setTheme(theme);
     i18n.setLanguage(language);
+    // The crash window runs as a separate process; it asks Rust which language to speak.
+    if (isTauri()) invoke("set_ui_language", { language: i18n.code });
     const root = document.documentElement;
     root.style.setProperty("--text-code", `${fontSize}px`);
     root.style.setProperty("--font-mono", codeFontStack(codeFont, customFont));

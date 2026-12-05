@@ -1,4 +1,5 @@
 mod build;
+pub mod crash;
 mod diagnostics;
 mod extensions;
 mod files;
@@ -9,26 +10,7 @@ pub mod runner;
 mod terminal;
 mod toolchain;
 
-use std::io::Write;
-use std::path::PathBuf;
 use tauri::Manager;
-
-/// Appends crashes to cbit.log in the app's log folder, so a tester can send the exact error
-/// (Windows: %LOCALAPPDATA%\com.alexe1.cbit\logs).
-fn log_panics(dir: PathBuf) {
-    let default_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let seconds = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |time| time.as_secs());
-        let _ = std::fs::create_dir_all(&dir);
-        if let Ok(mut log) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("cbit.log")) {
-            let backtrace = std::backtrace::Backtrace::force_capture();
-            let _ = writeln!(log, "[{seconds}] cbit {}: {info}\n{backtrace}\n", env!("CARGO_PKG_VERSION"));
-        }
-        default_hook(info);
-    }));
-}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -38,7 +20,7 @@ pub fn run() {
         .manage(project::WatcherState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_log_dir() {
-                log_panics(dir);
+                crash::install(dir);
             }
             if let Ok(dir) = app.path().resource_dir() {
                 toolchain::use_bundled(&dir);
@@ -85,7 +67,8 @@ pub fn run() {
             terminal::terminal_run,
             terminal::terminal_write,
             terminal::terminal_resize,
-            terminal::terminal_stop
+            terminal::terminal_stop,
+            crash::set_ui_language
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
