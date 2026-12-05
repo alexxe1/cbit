@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.5
+
+- Options in the project's flags reach the linker too, so -fsanitize=address and similar options work.
+- Other gcc options are read like a terminal does: quotes keep spaces, and "-fsanitize=address, undefined" stays one option.
+- New C++ projects don't link the math library (it isn't needed in C++), and opening one opens its main.cpp.
+- If cbit crashes, a window shows the error with buttons to copy it, reopen cbit or close.
+- The integrated terminal no longer freezes cbit on Windows when a program ends while you type.
+- The file tree follows files created, deleted or renamed outside cbit, right away.
+- Save as suggests the open project's folder.
+- A Copy button copies Problems or the Build log.
+- Show in file manager, from the project menu or the tree's right-click menu.
+- Errors from clangd show only their first line next to the code.
+- Preferences has an About section with the version and credits.
+- Fixes in New project: the selected language is the one highlighted, and long paths scroll without covering the text.
+
 ## 0.9.4
 
 Release candidate for 1.0.
