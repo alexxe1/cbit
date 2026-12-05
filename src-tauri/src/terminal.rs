@@ -8,7 +8,7 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::{Mutex, mpsc};
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -24,6 +24,16 @@ struct Session {
 
 #[derive(Default)]
 pub struct TerminalState(Mutex<Option<Session>>);
+
+/// The lock is never held while a session closes: closing a Windows pseudo console can wait for
+/// its output to be read, and a key press waiting on the lock meanwhile would freeze the app.
+fn current(state: &TerminalState) -> MutexGuard<'_, Option<Session>> {
+    state.0.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn close(session: Session) {
+    std::thread::spawn(move || drop(session));
+}
 
 #[derive(Clone, Serialize)]
 struct Output {
@@ -109,10 +119,12 @@ where
 
 /// `id` comes from the frontend, which knows it before the program starts: a short program can
 /// print everything and end before this command returns, and its events must not be dropped.
+// The terminal commands are async so they run off the main thread: a slow pseudo console must
+// never block the window.
 #[tauri::command]
-pub fn terminal_run(
+pub async fn terminal_run(
     app: AppHandle,
-    state: State<TerminalState>,
+    state: State<'_, TerminalState>,
     id: u64,
     executable: String,
     cols: u16,
@@ -138,43 +150,51 @@ pub fn terminal_run(
         },
     };
     let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
-    *state.0.lock().unwrap() = Some(spawn(id, &executable, size, callbacks)?);
+    *current(&state) = Some(spawn(id, &executable, size, callbacks)?);
     Ok(())
 }
 
 /// Keys typed in the terminal (already encoded by the terminal widget: Enter is "\r").
 #[tauri::command]
-pub fn terminal_write(state: State<TerminalState>, data: String) -> Result<(), String> {
-    let mut session = state.0.lock().unwrap();
+pub async fn terminal_write(state: State<'_, TerminalState>, data: String) -> Result<(), String> {
+    let mut session = current(&state);
     let Some(session) = session.as_mut() else { return Ok(()) };
-    session.writer.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
-    session.writer.flush().map_err(|e| e.to_string())
+    // The program may have just ended: its input is gone, which isn't worth an error.
+    let _ = session.writer.write_all(data.as_bytes()).and_then(|()| session.writer.flush());
+    Ok(())
 }
 
 #[tauri::command]
-pub fn terminal_resize(state: State<TerminalState>, cols: u16, rows: u16) {
-    if let Some(session) = state.0.lock().unwrap().as_ref() {
+pub async fn terminal_resize(state: State<'_, TerminalState>, cols: u16, rows: u16) -> Result<(), String> {
+    if let Some(session) = current(&state).as_ref() {
         let _ = session.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
     }
+    Ok(())
 }
 
 /// Drops a run's session if it's still the current one (a newer run may have replaced it).
 fn forget_session(state: &TerminalState, id: u64) {
-    let mut session = state.0.lock().unwrap();
-    if session.as_ref().is_some_and(|s| s.id == id) {
-        *session = None;
+    let finished = {
+        let mut session = current(state);
+        if session.as_ref().is_some_and(|s| s.id == id) { session.take() } else { None }
+    };
+    if let Some(session) = finished {
+        close(session);
     }
 }
 
 fn stop_session(state: &TerminalState) {
-    if let Some(mut session) = state.0.lock().unwrap().take() {
+    let running = current(state).take();
+    if let Some(mut session) = running {
         let _ = session.killer.kill();
+        close(session);
     }
 }
 
 #[tauri::command]
-pub fn terminal_stop(state: State<TerminalState>) {
+pub async fn terminal_stop(state: State<'_, TerminalState>) -> Result<(), String> {
     stop_session(&state);
+    Ok(())
 }
 
 #[cfg(test)]
