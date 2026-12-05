@@ -5,6 +5,8 @@ use crate::build::{self, BuildResult};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, State};
 use std::time::{Instant, SystemTime};
 
 pub const EXTENSION: &str = "cbit";
@@ -74,16 +76,20 @@ int main()
 }
 ";
 
-fn project_file_contents(name: &str) -> String {
+fn project_file_contents(name: &str, language: build::Language) -> String {
+    // C++ gets the math functions (<cmath>) with its standard library; C needs -lm for math.h.
+    let libs = match language {
+        build::Language::C => "# Libraries to link: \"m\" is the math library (math.h)\nlibs = [\"m\"]",
+        build::Language::Cpp => "# Libraries to link, e.g. [\"pthread\"]\nlibs = []",
+    };
     format!(
         "# cbit project
 name = \"{name}\"
 
 [build]
-# Options passed to gcc
+# Options for the compiler (gcc for .c files, g++ for .cpp) and the linker
 flags = [\"-Wall\", \"-g\"]
-# Libraries to link: \"m\" is the math library (math.h)
-libs = [\"m\"]
+{libs}
 # Extra folders searched by #include \"...\", relative to this file, e.g. [\"app\", \"lib\"]
 include_dirs = []
 "
@@ -190,7 +196,7 @@ fn create(parent: &Path, name: &str, language: build::Language) -> Result<Projec
     }
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let file = root.join(format!("{name}.{EXTENSION}"));
-    fs::write(&file, project_file_contents(name)).map_err(|e| e.to_string())?;
+    fs::write(&file, project_file_contents(name, language)).map_err(|e| e.to_string())?;
     let (main, template) = match language {
         build::Language::C => ("main.c", MAIN_TEMPLATE),
         build::Language::Cpp => ("main.cpp", MAIN_TEMPLATE_CPP),
@@ -316,6 +322,9 @@ fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
         let mut args = objects;
         args.push("-o".into());
         args.push(output.to_string_lossy().into_owned());
+        // Some flags matter to the linker too: -fsanitize=address links in its runtime, -pthread
+        // its library. The rest (-Wall, -g, -I...) do nothing there.
+        args.extend(linker.own_flags(&project.build.flags));
         args.extend(libs);
         runs.push(build::gcc(&root, linker, &args)?);
     }
@@ -443,6 +452,53 @@ pub fn write_project_settings(file: String, settings: ProjectSettings) -> Result
     save_settings(Path::new(&file), &settings)
 }
 
+/// Watches the open project's folder, so files created, deleted or renamed outside cbit show up in
+/// the tree right away (refreshing on window focus missed changes on Windows).
+#[derive(Default)]
+pub struct WatcherState(Mutex<Option<notify::RecommendedWatcher>>);
+
+const PROJECT_CHANGED_EVENT: &str = "project://changed";
+
+/// Whether a change under `root` affects the tree: build output and hidden files don't show there.
+fn shown_in_tree(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root)
+        .is_ok_and(|relative| relative.components().all(|part| !is_skipped(&part.as_os_str().to_string_lossy())))
+}
+
+/// Calls `on_change` whenever something shown in the tree appears, disappears or is renamed.
+fn watch_tree(root: &Path, on_change: impl Fn() + Send + 'static) -> notify::Result<notify::RecommendedWatcher> {
+    use notify::{EventKind, Watcher, event::ModifyKind};
+    let watched = root.to_path_buf();
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        let Ok(event) = event else { return };
+        // Saving a file changes its contents, not the tree.
+        let changes_tree = matches!(
+            event.kind,
+            EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) | EventKind::Any
+        );
+        if changes_tree && event.paths.iter().any(|path| shown_in_tree(&watched, path)) {
+            on_change();
+        }
+    })?;
+    watcher.watch(root, notify::RecursiveMode::Recursive)?;
+    Ok(watcher)
+}
+
+#[tauri::command]
+pub fn watch_project(app: AppHandle, state: State<WatcherState>, root: String) -> Result<(), String> {
+    let watcher = watch_tree(Path::new(&root), move || {
+        let _ = app.emit(PROJECT_CHANGED_EVENT, ());
+    })
+    .map_err(|e| e.to_string())?;
+    *state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(watcher);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn unwatch_project(state: State<WatcherState>) {
+    state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+}
+
 #[tauri::command]
 pub fn create_project(parent: String, name: String, cpp: bool) -> Result<Project, String> {
     let language = if cpp { build::Language::Cpp } else { build::Language::C };
@@ -518,6 +574,79 @@ mod tests {
         let names: Vec<_> = list(&root, 0).into_iter().map(|e| e.name).collect();
         assert_eq!(names, vec!["src", "main.c"]);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The sanitizer's runtime only gets linked in if the linker sees -fsanitize too.
+    #[test]
+    fn only_changes_shown_in_the_tree_count() {
+        let root = Path::new("/home/ana/tp1");
+        assert!(shown_in_tree(root, Path::new("/home/ana/tp1/lib/lista.c")));
+        assert!(shown_in_tree(root, Path::new("/home/ana/tp1/apuntes")));
+        assert!(!shown_in_tree(root, Path::new("/home/ana/tp1/bin/obj/main.o")));
+        assert!(!shown_in_tree(root, Path::new("/home/ana/tp1/.git/index")));
+        assert!(!shown_in_tree(root, Path::new("/home/ana/otro/main.c")));
+    }
+
+    #[test]
+    fn the_tree_hears_about_outside_changes_but_not_build_output() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let root = temp_dir("watch");
+        fs::create_dir_all(root.join("bin")).unwrap();
+        let (sender, changes) = mpsc::channel();
+        let _watcher = watch_tree(&root, move || {
+            let _ = sender.send(());
+        })
+        .unwrap();
+        let settle = || std::thread::sleep(Duration::from_millis(300));
+        let drain = || while changes.try_recv().is_ok() {};
+        let heard = || changes.recv_timeout(Duration::from_secs(2)).is_ok();
+
+        settle();
+        drain();
+        fs::write(root.join("bin/tp1"), "x").unwrap(); // a build
+        settle();
+        assert!(changes.try_recv().is_err(), "build output isn't a tree change");
+
+        fs::create_dir(root.join("apuntes")).unwrap();
+        assert!(heard(), "folder created");
+        settle();
+        drain();
+        fs::rename(root.join("apuntes"), root.join("notas")).unwrap();
+        assert!(heard(), "folder renamed");
+        settle();
+        drain();
+        fs::remove_dir(root.join("notas")).unwrap();
+        assert!(heard(), "folder deleted");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn flags_reach_the_linker() {
+        if !has_gcc() {
+            return;
+        }
+        let parent = temp_dir("link-flags");
+        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let file = Path::new(&project.file);
+        let settings = fs::read_to_string(file).unwrap().replace("\"-g\"]", "\"-g\", \"-fsanitize=address,undefined\"]");
+        fs::write(file, settings).unwrap();
+
+        let result = compile(file, false).unwrap();
+        let link = result.command.lines().last().unwrap();
+        assert!(link.contains("-fsanitize=address,undefined"), "{link}");
+        assert!(result.success, "{}", result.output);
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn cpp_projects_dont_link_the_math_library_by_default() {
+        let parent = temp_dir("cpp-libs");
+        let project = create(&parent, "tp1", build::Language::Cpp).unwrap();
+        assert!(load(Path::new(&project.file)).unwrap().0.build.libs.is_empty());
+        let c = create(&parent, "tp2", build::Language::C).unwrap();
+        assert_eq!(load(Path::new(&c.file)).unwrap().0.build.libs, ["m"]);
+        fs::remove_dir_all(parent).unwrap();
     }
 
     #[test]
@@ -685,7 +814,7 @@ mod tests {
         assert_eq!(read_project_settings(project.file.clone()).unwrap(), settings);
         let text = fs::read_to_string(file).unwrap();
         assert!(
-            text.contains("# Options passed to gcc\nflags = [\"-Wall\", \"-std=c11\"]"),
+            text.contains("and the linker\nflags = [\"-Wall\", \"-std=c11\"]"),
             "{text}"
         );
         assert!(text.contains("# Extra folders"));

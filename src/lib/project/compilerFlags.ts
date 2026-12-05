@@ -16,6 +16,47 @@ export type FlagChoices = {
   other: string;
 };
 
+/**
+ * Splits typed options the way a shell does: spaces separate them, quotes keep spaces inside one
+ * (-DTITLE="a b"). gcc never has a space inside a comma list, so "-fsanitize=address, undefined"
+ * stays one option.
+ */
+export function splitArgs(text: string): string[] {
+  const args: string[] = [];
+  let current = "";
+  let started = false;
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quote) {
+      if (char === quote) quote = null;
+      else if (char === "\\" && quote === '"' && (text[i + 1] === '"' || text[i + 1] === "\\")) current += text[++i];
+      else current += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      started = true;
+    } else if (/\s/.test(char)) {
+      if (started) args.push(current);
+      current = "";
+      started = false;
+    } else {
+      current += char;
+      started = true;
+    }
+  }
+  if (started) args.push(current);
+  return args.reduce<string[]>((joined, arg) => {
+    if (joined.at(-1)?.endsWith(",")) joined[joined.length - 1] += arg;
+    else joined.push(arg);
+    return joined;
+  }, []);
+}
+
+/** The reverse of splitArgs, for showing saved options in the text field. */
+export function quoteArg(arg: string): string {
+  return /[\s"']/.test(arg) ? `"${arg.replace(/["\\]/g, "\\$&")}"` : arg;
+}
+
 export function splitFlags(flags: string[]): FlagChoices {
   const choices: FlagChoices = { warnings: [], standard: "", cppStandard: "", debug: false, other: "" };
   const other: string[] = [];
@@ -27,7 +68,7 @@ export function splitFlags(flags: string[]): FlagChoices {
     else if (standard && (CPP_STANDARDS as readonly string[]).includes(standard[1])) choices.cppStandard = standard[1];
     else other.push(flag);
   }
-  choices.other = other.join(" ");
+  choices.other = other.map(quoteArg).join(" ");
   return choices;
 }
 
@@ -37,6 +78,6 @@ export function joinFlags(choices: FlagChoices): string[] {
     ...(choices.standard ? [`-std=${choices.standard}`] : []),
     ...(choices.cppStandard ? [`-std=${choices.cppStandard}`] : []),
     ...(choices.debug ? [DEBUG_FLAG] : []),
-    ...choices.other.split(/\s+/).filter(Boolean),
+    ...splitArgs(choices.other),
   ];
 }
