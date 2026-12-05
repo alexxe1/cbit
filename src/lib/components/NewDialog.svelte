@@ -32,6 +32,9 @@
       name = "";
       error = "";
       dialog.showModal();
+      // The browser focuses the first control, C, even when C++ is the one selected: its focus
+      // ring next to C++'s selection looked like two choices.
+      if (newDialog.step === "choose") dialog.querySelector<HTMLInputElement>(".languages input:checked")?.focus();
       loadLocation();
     } else if (!newDialog.open && dialog.open) {
       dialog.close();
@@ -55,8 +58,8 @@
   }
 
   function showEnd(node: HTMLElement) {
-    void [location, name, error]; // runs again when the text changes
-    node.scrollLeft = node.scrollWidth;
+    void location; // runs again when the location changes
+    requestAnimationFrame(() => (node.scrollLeft = node.scrollWidth)); // after the new text is laid out
   }
 
   async function chooseLocation() {
@@ -173,7 +176,7 @@
         <button type="button" class="secondary" onclick={chooseLocation}>{t.change}</button>
       </div>
 
-      <p id="project-feedback" class="feedback" class:error={!!error} aria-live="polite" {@attach showEnd}>
+      <p id="project-feedback" class="feedback" class:error={!!error} aria-live="polite">
         {error || feedback}
       </p>
 
@@ -323,6 +326,8 @@
   .path {
     flex: 1;
     min-width: 0;
+    /* Room below the text: on Linux the scrollbar is drawn over the content otherwise. */
+    padding-bottom: 8px;
     overflow-x: auto;
     white-space: nowrap;
     scrollbar-width: thin;
@@ -330,9 +335,7 @@
 
   .feedback {
     margin: 14px 0 0;
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: thin;
+    overflow-wrap: anywhere;
     color: var(--text-muted);
     font-size: var(--text-sm);
   }
