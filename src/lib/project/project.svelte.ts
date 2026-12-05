@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { message, open } from "@tauri-apps/plugin-dialog";
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
@@ -89,8 +90,9 @@ class ProjectState {
     this.expanded.clear();
     this.selected = null;
     await this.refresh();
+    this.watch(project.root);
 
-    const main = this.tree.find((e) => !e.isDir && e.name === "main.c");
+    const main = this.tree.find((e) => !e.isDir && (e.name === "main.c" || e.name === "main.cpp"));
     if (main) await workspace.openPath(main.path);
     return true;
   }
@@ -115,7 +117,24 @@ class ProjectState {
     this.clipboard = null;
     settings.set("lastProject", null);
     languageServer.stop();
+    invoke("unwatch_project");
     return true;
+  }
+
+  private listening = false;
+  private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Files changed outside cbit: refresh the tree once things settle (a copy is many events). */
+  private async watch(root: string) {
+    if (!isTauri()) return;
+    if (!this.listening) {
+      this.listening = true;
+      await listen("project://changed", () => {
+        clearTimeout(this.refreshTimer);
+        this.refreshTimer = setTimeout(() => this.refresh(), 150);
+      });
+    }
+    await invoke("watch_project", { root }).catch((error) => console.warn("Can't watch the project:", error));
   }
 
   private rememberRecent(file: string) {

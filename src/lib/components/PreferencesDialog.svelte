@@ -7,6 +7,9 @@
   import { isTauri } from "@tauri-apps/api/core";
   import { format } from "$lib/i18n/i18n.svelte";
   import { updates } from "$lib/updates.svelte";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+
+  const REPOSITORY = "https://github.com/alexxe1/cbit";
   import LanguageChoice from "./settings/LanguageChoice.svelte";
   import ThemeChoice from "./settings/ThemeChoice.svelte";
   import FontChoice from "./settings/FontChoice.svelte";
@@ -20,7 +23,7 @@
     { id: "editor", label: t.editor },
     { id: "errors", label: t.errors },
     { id: "run", label: t.run },
-    { id: "updates", label: t.updates },
+    { id: "about", label: t.about },
   ]);
 
   $effect(() => {
@@ -29,7 +32,7 @@
   });
 
   $effect(() => {
-    if (preferences.section === "updates") updates.loadCurrentVersion();
+    if (preferences.section === "about") updates.loadCurrentVersion();
   });
 
   const updateStatus = $derived.by(() => {
@@ -83,8 +86,13 @@
         <h3>{t.runIn}</h3>
         <RunChoice />
       {:else}
+        <h3>cbit {updates.current ?? ""}</h3>
+        <p class="about">{format(t.madeBy, { author: "alexe1" })}</p>
+        <p class="about">
+          {t.license}
+          <button class="link" onclick={() => openUrl(REPOSITORY)}>{t.sourceCode}</button>
+        </p>
         <h3>{t.updates}</h3>
-        {#if updates.current}<p class="hint">{format(t.currentVersion, { version: updates.current })}</p>{/if}
         <label class="check">
           <input
             type="checkbox"
@@ -195,6 +203,16 @@
   .hint {
     margin: 0 0 10px;
     color: var(--text-muted);
+  }
+
+  .about {
+    margin: 0 0 6px;
+  }
+
+  .link {
+    color: var(--info);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .check {

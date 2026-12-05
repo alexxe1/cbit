@@ -72,6 +72,8 @@ class Workspace {
   private sessions = new Map<number, Session>();
   /** The path clangd knows each document by: its own, or a made-up one until it's saved. */
   private languagePaths = new Map<number, string>();
+  /** Where "Save as" proposes a new file: set by the page to the open project's folder. */
+  suggestSavePath: (name: string) => string | null = () => null;
   private view: EditorView | null = null;
   private nextId = 1;
   private untitledCount = 0;
@@ -222,7 +224,8 @@ class Workspace {
     const doc = id === null ? undefined : this.find(id);
     if (!doc) return false;
 
-    const path = await save({ defaultPath: doc.path ?? doc.name, filters: fileFilters() });
+    const defaultPath = doc.path ?? this.suggestSavePath(doc.name) ?? doc.name;
+    const path = await save({ defaultPath, filters: fileFilters() });
     if (!path) return false;
     return this.write(doc, path);
   }

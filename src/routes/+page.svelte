@@ -20,7 +20,7 @@
   import { loadUserExtensions } from "$lib/settings/extensions";
   import { languageServer, uriToPath } from "$lib/editor/languageServer.svelte";
   import { samePath } from "$lib/editor/workspace.svelte";
-  import { parentDir } from "$lib/project/project.svelte";
+  import { joinPath, parentDir } from "$lib/project/project.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { tempDir } from "@tauri-apps/api/path";
 
@@ -28,6 +28,9 @@
 
   let tempFolder: string | null = null;
   const UPDATE_CHECK_DELAY_MS = 5000;
+
+  // A new file is most likely part of the open project.
+  workspace.suggestSavePath = (name) => (project.current ? joinPath(project.targetDir, name) : null);
 
   languageServer.setHost({
     getDoc: (uri) => workspace.textOf(uriToPath(uri)),

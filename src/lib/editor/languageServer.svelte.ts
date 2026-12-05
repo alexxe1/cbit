@@ -297,7 +297,9 @@ class LanguageServer {
                 column: d.range.start.character + 1,
                 severity: SEVERITIES[d.severity ?? 1] ?? "note",
                 // cbit doesn't offer clangd's quick fixes (yet), so don't promise them.
-                message: d.message.replace(/ \(fix available\)$/, ""),
+                // clangd appends notes (each overload it tried, with paths into the standard
+                // library); inline, they buried the actual error.
+                message: d.message.split("\n")[0].replace(/ \(fix available\)$/, ""),
                 outputLine: -1,
               })),
           );

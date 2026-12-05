@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ChevronDown, FilePlus, FolderOpen, FolderPlus } from "@lucide/svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { settings } from "$lib/settings/settings.svelte";
   import { parentDir, project } from "$lib/project/project.svelte";
   import { treeDrag } from "$lib/project/treeDrag.svelte";
@@ -26,6 +27,7 @@
       { label: t.newProject, run: () => newDialog.show("project") },
       "separator",
       { label: t.projectSettings, run: () => projectSettings.show() },
+      { label: t.showInFileManager, run: () => revealItemInDir(project.current!.file) },
       { label: t.closeProject, run: () => project.close() },
     ]);
   }

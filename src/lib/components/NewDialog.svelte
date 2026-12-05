@@ -21,7 +21,11 @@
   let creating = $state(false);
 
   const t = $derived(i18n.t.newDialog);
-  const target = $derived(location ? joinPath(location, name.trim() || "…") : "");
+  const feedback = $derived.by(() => {
+    if (!location) return t.noLocation;
+    const trimmed = name.trim();
+    return trimmed ? format(t.creates, { path: joinPath(location, trimmed) }) : format(t.createsIn, { path: location });
+  });
 
   $effect(() => {
     if (newDialog.open && !dialog.open) {
@@ -48,6 +52,11 @@
         location = "";
       }
     }
+  }
+
+  function showEnd(node: HTMLElement) {
+    void [location, name, error]; // runs again when the text changes
+    node.scrollLeft = node.scrollWidth;
   }
 
   async function chooseLocation() {
@@ -160,12 +169,12 @@
 
       <span class="field-label">{t.location}</span>
       <div class="location">
-        <span class="path" title={location}>{location}</span>
+        <span class="path" title={location} {@attach showEnd}>{location}</span>
         <button type="button" class="secondary" onclick={chooseLocation}>{t.change}</button>
       </div>
 
-      <p id="project-feedback" class="feedback" class:error={!!error} aria-live="polite">
-        {error || (target ? format(t.creates, { path: target }) : t.noLocation)}
+      <p id="project-feedback" class="feedback" class:error={!!error} aria-live="polite" {@attach showEnd}>
+        {error || feedback}
       </p>
 
       <div class="actions">
@@ -310,17 +319,20 @@
     gap: 10px;
   }
 
+  /* A long path scrolls sideways instead of being cut; it starts at the end, the useful part. */
   .path {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-x: auto;
     white-space: nowrap;
+    scrollbar-width: thin;
   }
 
   .feedback {
     margin: 14px 0 0;
-    overflow-wrap: anywhere;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
     color: var(--text-muted);
     font-size: var(--text-sm);
   }

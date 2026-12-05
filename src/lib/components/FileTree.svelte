@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ChevronRight, File, FileCode, FileType, Folder } from "@lucide/svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { project, type Entry } from "$lib/project/project.svelte";
   import { treeDrag } from "$lib/project/treeDrag.svelte";
   import { contextMenu } from "$lib/contextMenu.svelte";
@@ -48,6 +49,8 @@
       { label: t.cut, shortcut: "Ctrl+X", run: () => project.cut(entry.path) },
       { label: t.copy, shortcut: "Ctrl+C", run: () => project.copy(entry.path) },
       ...(project.clipboard ? [{ label: t.paste, shortcut: "Ctrl+V", run: () => project.paste() }] : []),
+      "separator",
+      { label: t.showInFileManager, run: () => revealItemInDir(entry.path) },
       "separator",
       { label: t.rename, shortcut: "F2", run: () => (project.renaming = entry.path) },
       { label: t.delete, shortcut: t.deleteKey, run: () => project.remove(entry.path), danger: true },
