@@ -9,6 +9,7 @@ import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { cursor } from "./cursor.svelte";
 import { createExtensions, languageServerSlot } from "./extensions";
 import { setDiagnostics, type Diagnostic } from "./diagnostics";
+import { breakpointLines, setDebugLine, toggleBreakpointAt } from "./breakpoints";
 import { languageServer } from "./languageServer.svelte";
 
 /** "utf-8", "utf-8-bom" or "windows-1252"; files are saved back with the encoding they had. */
@@ -149,6 +150,49 @@ class Workspace {
   showLiveDiagnostics(path: string, diagnostics: Diagnostic[]) {
     const doc = this.findByPath(path);
     if (doc) this.applyToDocument(doc.id, { effects: setDiagnostics.of(diagnostics) });
+  }
+
+  /** The breakpoints of every open file that has a path. */
+  breakpoints(): { path: string; lines: number[] }[] {
+    return this.documents.flatMap((doc) => {
+      const state = this.currentState(doc.id);
+      return doc.path && state ? [{ path: doc.path, lines: breakpointLines(state) }] : [];
+    });
+  }
+
+  /** The path of the file whose editor state this is, if it's open. */
+  pathOfState(state: EditorState): string | null {
+    const doc = this.documents.find((d) => this.currentState(d.id) === state);
+    return doc?.path ?? null;
+  }
+
+  toggleBreakpointAtCursor() {
+    if (this.view && this.activeId !== null) toggleBreakpointAt(this.view, this.view.state.selection.main.head);
+  }
+
+  /** The line under the cursor in the active file. */
+  cursorLocation(): { path: string; line: number } | null {
+    const doc = this.active;
+    if (!doc?.path || !this.view) return null;
+    return { path: doc.path, line: this.view.state.doc.lineAt(this.view.state.selection.main.head).number };
+  }
+
+  /**
+   * Marks where the program is paused, opening the file if needed; null clears the mark.
+   * Returns false if the file couldn't be opened.
+   */
+  async showDebugLine(location: { path: string; line: number } | null): Promise<boolean> {
+    for (const doc of this.documents) this.applyToDocument(doc.id, { effects: setDebugLine.of(null) });
+    if (!location) return true;
+    if (!(await this.openPath(location.path, { focus: false }))) return false;
+    const doc = this.findByPath(location.path);
+    const state = doc && this.currentState(doc.id);
+    if (!doc || !state || location.line > state.doc.lines) return false;
+    const pos = state.doc.line(location.line).from;
+    this.applyToDocument(doc.id, {
+      effects: [setDebugLine.of(location.line), EditorView.scrollIntoView(pos, { y: "nearest", yMargin: 80 })],
+    });
+    return true;
   }
 
   /** The latest text of an open file (for clangd). */

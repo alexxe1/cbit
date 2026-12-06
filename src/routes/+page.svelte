@@ -5,6 +5,8 @@
   import { compilers } from "$lib/build/compilers.svelte";
   import UpdateToast from "$lib/components/UpdateToast.svelte";
   import BottomPanel from "$lib/components/BottomPanel.svelte";
+  import DebugPanel from "$lib/components/DebugPanel.svelte";
+  import { debug } from "$lib/debug/debugger.svelte";
   import StatusBar from "$lib/components/StatusBar.svelte";
   import NewDialog from "$lib/components/NewDialog.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
@@ -106,6 +108,7 @@
     if (!isTauri()) return () => window.removeEventListener("wheel", onWheel);
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
       if (!(await workspace.confirmQuit())) event.preventDefault();
+      else await debug.stop(); // gdb and the program it runs would outlive cbit
     });
     return () => {
       window.removeEventListener("wheel", onWheel);
@@ -117,10 +120,13 @@
 <!-- Files may have been added or removed outside cbit while it was in the background. -->
 <svelte:window onkeydown={handleShortcut} onfocus={() => project.refresh()} oncontextmenu={onContextMenu} />
 
-<div class="app">
+<div class="app" class:debugging={debug.active}>
   <div class="area-toolbar"><Toolbar /></div>
   <div class="area-sidebar"><Sidebar /></div>
   <div class="area-editor"><EditorArea /></div>
+  {#if debug.active}
+    <div class="area-debug"><DebugPanel /></div>
+  {/if}
   <div class="area-bottom"><BottomPanel /></div>
   <div class="area-status"><StatusBar /></div>
 </div>
@@ -147,7 +153,19 @@
     padding: var(--gap) var(--gap) 2px;
   }
 
+  /* While debugging, variables and the call stack sit right of the editor; the terminal below
+     stays visible, since the program may be waiting for input. */
+  .app.debugging {
+    grid-template-areas:
+      "toolbar toolbar toolbar"
+      "sidebar editor  debug"
+      "sidebar bottom  bottom"
+      "status  status  status";
+    grid-template-columns: 200px 1fr 260px;
+  }
+
   .area-toolbar { grid-area: toolbar; }
+  .area-debug   { grid-area: debug; }
   .area-sidebar { grid-area: sidebar; }
   .area-editor  { grid-area: editor; }
   .area-bottom  { grid-area: bottom; }

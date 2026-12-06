@@ -1,0 +1,133 @@
+<script lang="ts">
+  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { debug, statusText } from "$lib/debug/debugger.svelte";
+  import DebugVariables from "./DebugVariables.svelte";
+
+  const t = $derived(i18n.t.debug);
+</script>
+
+<aside class="panel" aria-label={t.panel}>
+  <p class="status" class:crashed={debug.signal} role="status">{statusText()}</p>
+
+  <h2>{t.variables}</h2>
+  <div class="section variables">
+    {#if debug.status === "paused"}
+      {#if debug.variables.length > 0}
+        <DebugVariables variables={debug.variables} />
+      {:else}
+        <p class="empty">{t.noVariables}</p>
+      {/if}
+    {/if}
+  </div>
+
+  <h2>{t.callStack}</h2>
+  <ol class="section stack">
+    {#if debug.status === "paused"}
+      {#each debug.frames as frame (frame.level)}
+        <li>
+          <button
+            class="frame"
+            class:selected={frame.level === debug.selectedFrame}
+            aria-current={frame.level === debug.selectedFrame ? "true" : undefined}
+            disabled={!frame.path}
+            onclick={() => debug.selectFrame(frame.level)}
+          >
+            <span class="func">{frame.func}</span>
+            {#if frame.file && frame.line}
+              <span class="where">{frame.file.split(/[\\/]/).pop()}:{frame.line}</span>
+            {/if}
+          </button>
+        </li>
+      {/each}
+    {/if}
+  </ol>
+</aside>
+
+<style>
+  /* On the desk, like the file tree: only the editor is a sheet. */
+  .panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .status {
+    margin: 2px 0 10px;
+    padding: 0 4px;
+    color: var(--text-muted);
+  }
+
+  .status.crashed {
+    color: var(--error);
+  }
+
+  h2 {
+    margin: 0 0 4px;
+    padding: 0 4px;
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+
+  .section {
+    min-height: 0;
+    margin: 0 0 12px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  /* The stack follows the variables; either one scrolls when it gets long. */
+  .variables {
+    flex: 0 1 auto;
+  }
+
+  .stack {
+    flex: 0 1 auto;
+    max-height: 35%;
+  }
+
+  .empty {
+    margin: 0;
+    padding: 0 4px;
+    color: var(--text-muted);
+  }
+
+  .frame {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 6px;
+    text-align: left;
+    border-radius: var(--radius-control);
+  }
+
+  .frame:not(:disabled):hover {
+    background: var(--hover);
+  }
+
+  .frame.selected {
+    background: var(--active);
+  }
+
+  /* Functions without source (libc) can't be shown, only listed. */
+  .frame:disabled {
+    color: var(--text-muted);
+    cursor: default;
+  }
+
+  .func {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .where {
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+</style>

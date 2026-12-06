@@ -1,0 +1,415 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { message } from "@tauri-apps/plugin-dialog";
+import { build } from "$lib/build/build.svelte";
+import { onBreakpointToggle } from "$lib/editor/breakpoints";
+import { setDebugValueProvider } from "$lib/editor/debugHover";
+import { workspace } from "$lib/editor/workspace.svelte";
+import { format, i18n } from "$lib/i18n/i18n.svelte";
+import { bottomPanel } from "$lib/panel.svelte";
+import { project } from "$lib/project/project.svelte";
+import { terminal } from "$lib/terminal.svelte";
+
+// gdb's replies, as debugger.rs turns them into JSON. Values are strings, lists or objects.
+type Results = Record<string, any>;
+type MiRecord = {
+  token: number | null;
+  kind: "result" | "exec" | "status" | "notify" | "console" | "target" | "log";
+  class: string;
+  results: Results;
+  text: string | null;
+};
+
+export type DebugStatus = "idle" | "starting" | "running" | "paused";
+
+export type Frame = {
+  level: number;
+  func: string;
+  /** Full path of the source file; null for code without debugging information (libc). */
+  path: string | null;
+  file: string | null;
+  line: number | null;
+};
+
+export type Variable = {
+  /** gdb's name for the variable object that tracks it. */
+  handle: string;
+  name: string;
+  value: string;
+  type: string;
+  /** It has members or elements to show. */
+  expandable: boolean;
+  /** Its value differs from the last pause. */
+  changed: boolean;
+  /** The same across pauses ("main/notas/[2]"): what tells a change, and what stays expanded. */
+  key: string;
+};
+
+type Location = { path: string; line: number };
+
+/** Big arrays only show their first elements. */
+const MAX_CHILDREN = 100;
+
+/** A GDB/MI string argument. */
+function quote(text: string): string {
+  return `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+function parentDir(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"))) || path;
+}
+
+function toFrame(frame: Results): Frame {
+  return {
+    level: Number(frame.level ?? 0),
+    func: frame.func ?? "??",
+    path: frame.fullname ?? null,
+    file: frame.file ?? null,
+    line: frame.line ? Number(frame.line) : null,
+  };
+}
+
+/** Array elements are named by index; they read better as [0], [1]... */
+function childLabel(expression: string): string {
+  return /^\d+$/.test(expression) ? `[${expression}]` : expression;
+}
+
+class Debugger {
+  status = $state<DebugStatus>("idle");
+  frames = $state.raw<Frame[]>([]);
+  selectedFrame = $state(0);
+  variables = $state.raw<Variable[]>([]);
+  /** Loaded members and elements, by the parent's handle. */
+  children = $state.raw<Record<string, Variable[]>>({});
+  /** By key, so an expanded array stays expanded at the next step. */
+  expanded = $state<Record<string, boolean>>({});
+  /** Why the program stopped, when it was a crash ("Segmentation fault"). */
+  signal = $state<string | null>(null);
+
+  active = $derived(this.status !== "idle");
+
+  /** Events carry the session's id, so late ones from an earlier session are ignored. */
+  private sessionId = 0;
+  private listening: Promise<unknown> | null = null;
+  /** gdb's breakpoint numbers, by "path\nline". */
+  private inserted = new Map<string, string>();
+  /** Values at the last pause, by key. */
+  private previous = new Map<string, string>();
+
+  constructor() {
+    onBreakpointToggle(() => {
+      if (this.active) this.syncBreakpoints();
+    });
+    setDebugValueProvider((expression) => this.evaluate(expression));
+    // On Windows a program that's running can't be rebuilt, and a rebuilt one wouldn't match.
+    build.beforeBuild = () => this.stop();
+  }
+
+  private listen() {
+    this.listening ??= Promise.all([
+      listen<{ id: number; record: MiRecord }>("debug://record", (event) => {
+        if (event.payload.id === this.sessionId) this.onRecord(event.payload.record);
+      }),
+      listen<{ id: number }>("debug://exit", (event) => {
+        if (event.payload.id === this.sessionId && this.active) this.finish();
+      }),
+    ]);
+    return this.listening;
+  }
+
+  private async send(command: string): Promise<MiRecord> {
+    const reply = await invoke<MiRecord>("debug_send", { command });
+    if (reply.class === "error") throw new Error(reply.results.msg ?? command);
+    return reply;
+  }
+
+  /** For commands whose failure only means there's nothing to show. */
+  private async trySend(command: string): Promise<MiRecord | null> {
+    try {
+      return await this.send(command);
+    } catch {
+      return null;
+    }
+  }
+
+  /** F8: starts debugging, or continues when paused. `until` stops there first (Run to cursor). */
+  async start(until?: Location) {
+    if (this.status === "paused") return this.continue();
+    if (this.status !== "idle" || !isTauri()) return;
+    const t = i18n.t.debug;
+    if (!(await invoke<boolean>("debugger_available"))) {
+      const text = /Mac/.test(navigator.userAgent) ? t.unsupported : t.notFound;
+      await message(text, { title: "cbit", kind: "warning" });
+      return;
+    }
+    if (!(await this.ensureDebugInfo())) return;
+    const result = await build.buildActive();
+    if (!result) return;
+
+    this.status = "starting";
+    const id = ++this.sessionId;
+    await this.listen();
+    try {
+      const device = await terminal.openForDebugger();
+      if (device) bottomPanel.show("terminal");
+      await invoke("debug_start", { id, dir: parentDir(result.executable) });
+      // mi-async lets breakpoints change while the program runs.
+      for (const setting of ["confirm off", "mi-async on", "print pretty off", "debuginfod enabled off"]) {
+        await this.trySend(`-gdb-set ${setting}`);
+      }
+      if (!device) await this.trySend("-gdb-set new-console on");
+      await this.send(`-file-exec-and-symbols ${quote(result.executable)}`);
+      if (device) await this.send(`-inferior-tty-set ${quote(device)}`);
+      await this.syncBreakpoints();
+      if (until) await this.trySend(`-break-insert -t -f --source ${quote(until.path)} --line ${until.line}`);
+      await this.send("-exec-run");
+    } catch (error) {
+      await this.stop();
+      await message(`${t.failed}\n\n${error instanceof Error ? error.message : error}`, {
+        title: "cbit",
+        kind: "error",
+      });
+    }
+  }
+
+  /** Projects choose their flags; without -g gdb can't show lines or variables. */
+  private async ensureDebugInfo(): Promise<boolean> {
+    const current = project.current;
+    if (!current) return true; // single files are always built with -g
+    const settings = await invoke<{ flags: string[] }>("read_project_settings", { file: current.file });
+    if (settings.flags.some((flag) => /^-g(gdb)?\d?$/.test(flag))) return true;
+    const t = i18n.t.debug;
+    const answer = await message(t.needsDebugInfo, {
+      title: "cbit",
+      kind: "info",
+      buttons: { ok: t.turnOnAndDebug, cancel: i18n.t.dialogs.cancel },
+    });
+    if (answer !== t.turnOnAndDebug) return false;
+    await invoke("write_project_settings", {
+      file: current.file,
+      settings: { ...settings, flags: [...settings.flags, "-g"] },
+    });
+    await workspace.reloadFromDisk(current.file);
+    return true;
+  }
+
+  async continue() {
+    if (this.status === "paused") await this.trySend("-exec-continue");
+  }
+
+  async next() {
+    if (this.status === "paused") await this.trySend("-exec-next");
+  }
+
+  async stepInto() {
+    if (this.status === "paused") await this.trySend("-exec-step");
+  }
+
+  /** In main there's nowhere to return to: then it's just the next line. */
+  async stepOut() {
+    if (this.status !== "paused") return;
+    if (!(await this.trySend("-exec-finish"))) await this.next();
+  }
+
+  /** F4: runs until the line under the cursor, starting the program if needed. */
+  async runToCursor() {
+    const location = workspace.cursorLocation();
+    if (!location) return;
+    if (this.status === "idle") return this.start(location);
+    if (this.status !== "paused") return;
+    await this.trySend(`-break-insert -t -f --source ${quote(location.path)} --line ${location.line}`);
+    await this.continue();
+  }
+
+  async stop() {
+    if (!this.active) return;
+    await invoke("debug_stop");
+    await terminal.closeDebugger({ stopped: true });
+    this.reset();
+  }
+
+  /** The value of an expression in the selected function, for hovering a variable. */
+  async evaluate(expression: string): Promise<string | null> {
+    if (this.status !== "paused") return null;
+    const reply = await this.trySend(`-data-evaluate-expression ${quote(expression)}`);
+    return reply?.results.value ?? null;
+  }
+
+  async selectFrame(level: number) {
+    if (this.status !== "paused" || !this.frames[level]) return;
+    this.selectedFrame = level;
+    await this.trySend(`-stack-select-frame ${level}`);
+    const frame = this.frames[level];
+    await workspace.showDebugLine(frame.path && frame.line ? { path: frame.path, line: frame.line } : null);
+    await this.loadVariables(frame);
+  }
+
+  async toggle(variable: Variable) {
+    const open = !this.expanded[variable.key];
+    this.expanded[variable.key] = open;
+    if (open && !this.children[variable.handle]) {
+      await this.loadChildren(variable);
+      this.rememberValues();
+    }
+  }
+
+  /** gdb gets the editor's breakpoints: new ones inserted, removed ones deleted. */
+  private async syncBreakpoints() {
+    const wanted = new Set<string>();
+    for (const { path, lines } of workspace.breakpoints()) {
+      for (const line of lines) wanted.add(`${path}\n${line}`);
+    }
+    for (const [key, number] of [...this.inserted]) {
+      if (wanted.has(key)) continue;
+      await this.trySend(`-break-delete ${number}`);
+      this.inserted.delete(key);
+    }
+    for (const key of wanted) {
+      if (this.inserted.has(key)) continue;
+      const [path, line] = key.split("\n");
+      const reply = await this.trySend(`-break-insert -f --source ${quote(path)} --line ${line}`);
+      const number = reply?.results.bkpt?.number;
+      if (number) this.inserted.set(key, number);
+    }
+  }
+
+  private onRecord(record: MiRecord) {
+    if (record.kind !== "exec") return;
+    if (record.class === "running") {
+      this.status = "running";
+      this.signal = null;
+      workspace.showDebugLine(null);
+    } else if (record.class === "stopped") {
+      this.stopped(record.results);
+    }
+  }
+
+  private async stopped(results: Results) {
+    const reason: string = results.reason ?? "";
+    if (reason === "exited" || reason === "exited-normally") {
+      // gdb writes the exit code in octal.
+      terminal.debugFinished(reason === "exited" ? parseInt(results["exit-code"] ?? "0", 8) : 0);
+      await this.finish();
+      return;
+    }
+    if (reason === "exited-signalled") {
+      await this.stop();
+      return;
+    }
+    // Stepping past the end of main lands in libc, which has no source: let the program end.
+    const frame = results.frame;
+    if (!frame?.fullname && (reason === "end-stepping-range" || reason === "function-finished")) {
+      await this.trySend("-exec-continue");
+      return;
+    }
+    this.status = "paused";
+    this.signal = reason === "signal-received" ? (results["signal-meaning"] ?? results["signal-name"] ?? null) : null;
+    const stack = await this.trySend("-stack-list-frames");
+    this.frames = ((stack?.results.stack ?? []) as Results[]).map(toFrame);
+    if (this.frames.length === 0 && frame) this.frames = [toFrame(frame)];
+    this.selectedFrame = 0;
+    const top = this.frames[0];
+    await workspace.showDebugLine(top?.path && top.line ? { path: top.path, line: top.line } : null);
+    await this.loadVariables(top);
+  }
+
+  /** The selected function's arguments and locals, recreated at every pause. */
+  private async loadVariables(frame: Frame | undefined) {
+    for (const variable of this.variables) await this.trySend(`-var-delete ${variable.handle}`);
+    this.variables = [];
+    this.children = {};
+    const list = await this.trySend("-stack-list-variables --no-values");
+    // A name declared again in an inner block shows once: gdb would give both the same value.
+    const names = [...new Set(((list?.results.variables ?? []) as Results[]).map((v) => v.name as string))];
+    const scope = frame?.func ?? "";
+    const variables: Variable[] = [];
+    for (const name of names) {
+      const created = await this.trySend(`-var-create - * ${quote(name)}`);
+      if (created) variables.push(this.toVariable(created.results, name, `${scope}/${name}`));
+    }
+    this.variables = variables;
+    await this.loadExpanded(variables);
+    this.rememberValues();
+  }
+
+  private toVariable(results: Results, name: string, key: string): Variable {
+    const value: string = results.value ?? "";
+    const before = this.previous.get(key);
+    return {
+      handle: results.name,
+      name,
+      value,
+      type: results.type ?? "",
+      expandable: Number(results.numchild ?? 0) > 0 || results.dynamic === "1",
+      changed: before !== undefined && before !== value,
+      key,
+    };
+  }
+
+  private async loadChildren(parent: Variable) {
+    const reply = await this.trySend(`-var-list-children --all-values ${parent.handle} 0 ${MAX_CHILDREN}`);
+    const children: Variable[] = [];
+    for (const child of (reply?.results.children ?? []) as Results[]) {
+      // C++ groups members under public/private/protected, which have no value of their own.
+      if (/^(public|private|protected)$/.test(child.exp) && !child.type) {
+        const group = this.toVariable(child, child.exp, `${parent.key}/${child.exp}`);
+        await this.loadChildren(group);
+        children.push(...(this.children[group.handle] ?? []));
+        continue;
+      }
+      const label = childLabel(child.exp);
+      children.push(this.toVariable(child, label, `${parent.key}/${label}`));
+    }
+    this.children = { ...this.children, [parent.handle]: children };
+  }
+
+  private async loadExpanded(variables: Variable[]) {
+    for (const variable of variables) {
+      if (!variable.expandable || !this.expanded[variable.key]) continue;
+      await this.loadChildren(variable);
+      await this.loadExpanded(this.children[variable.handle] ?? []);
+    }
+  }
+
+  private rememberValues() {
+    const visit = (variables: Variable[]) => {
+      for (const variable of variables) {
+        this.previous.set(variable.key, variable.value);
+        visit(this.children[variable.handle] ?? []);
+      }
+    };
+    visit(this.variables);
+  }
+
+  /** The program ended or gdb did: clean up, leaving the program's output in the terminal. */
+  private async finish() {
+    await invoke("debug_stop");
+    await terminal.closeDebugger();
+    this.reset();
+  }
+
+  private reset() {
+    this.status = "idle";
+    this.frames = [];
+    this.variables = [];
+    this.children = {};
+    this.signal = null;
+    this.inserted.clear();
+    this.previous.clear();
+    workspace.showDebugLine(null);
+  }
+}
+
+export const debug = new Debugger();
+
+/** Shown in the panel's header: where the program is, or what it's doing. */
+export function statusText(): string {
+  const t = i18n.t.debug;
+  if (debug.status === "starting") return t.starting;
+  if (debug.status === "running") return t.running;
+  if (debug.signal) return format(t.signal, { meaning: debug.signal });
+  const frame = debug.frames[debug.selectedFrame];
+  if (!frame) return "";
+  if (frame.file && frame.line) return format(t.pausedAt, { file: frame.file.split(/[\\/]/).pop()!, line: frame.line });
+  return format(t.pausedNoSource, { func: frame.func });
+}

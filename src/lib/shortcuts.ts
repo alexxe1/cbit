@@ -1,5 +1,6 @@
 import { workspace } from "$lib/editor/workspace.svelte";
 import { build } from "$lib/build/build.svelte";
+import { debug } from "$lib/debug/debugger.svelte";
 import { project } from "$lib/project/project.svelte";
 import { newDialog } from "$lib/project/newDialog.svelte";
 import { settings } from "$lib/settings/settings.svelte";
@@ -40,6 +41,14 @@ const shortcuts: Shortcut[] = [
   { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
   { key: "f11", run: toggleFullscreen },
+  // The debugger's keys are Code::Blocks', which students already know.
+  { key: "f8", run: () => debug.start() },
+  { key: "f8", shift: true, run: () => debug.stop() },
+  { key: "f7", run: () => debug.next() },
+  { key: "f7", shift: true, run: () => debug.stepInto() },
+  { key: "f7", ctrl: true, run: () => debug.stepOut() },
+  { key: "f5", run: () => workspace.toggleBreakpointAtCursor() },
+  { key: "f4", run: () => debug.runToCursor() },
 ];
 
 /** App-wide shortcuts. Ctrl also matches Cmd on macOS. Editing keys like Ctrl+Z belong to CodeMirror. */

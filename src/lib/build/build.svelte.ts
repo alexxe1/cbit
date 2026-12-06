@@ -51,6 +51,9 @@ class Build {
   running = $state(false);
   private watch = 0;
 
+  /** Runs before every build (the debugger stops, so the program can be replaced). */
+  beforeBuild: (() => Promise<void>) | null = null;
+
   /** What gcc and g++ use without -std, e.g. "C17"; null if unknown. */
   defaultStandards = $state<{ c: string | null; cpp: string | null }>({ c: null, cpp: null });
 
@@ -146,6 +149,7 @@ class Build {
    */
   async buildActive({ clean = false } = {}): Promise<BuildResult | null> {
     if (this.status === "building") return null;
+    await this.beforeBuild?.();
     if (project.current) return this.buildProject(project.current.file, project.current.root, clean);
     const t = i18n.t.build;
 

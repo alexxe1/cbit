@@ -18,6 +18,8 @@ finish-args:
   - --filesystem=home
   # Show in file manager.
   - --talk-name=org.freedesktop.FileManager1
+  # gdb needs ptrace to debug the student's programs.
+  - --allow=devel
 
 modules:
   - name: cbit

@@ -33,6 +33,8 @@ class IntegratedTerminal {
     if (this.term) return this.term;
     const term = new Terminal({ convertEol: false, cursorBlink: true, scrollback: 5000 });
     term.loadAddon(this.fit);
+    // F keys are cbit's (F7 steps in the debugger, F9 runs): the program never sees them.
+    term.attachCustomKeyEventHandler((event) => !/^F\d+$/.test(event.key));
     term.onData((data) => {
       if (this.running) invoke("terminal_write", { data });
     });
@@ -92,6 +94,37 @@ class IntegratedTerminal {
     const id = ++this.runId;
     await invoke("terminal_run", { id, executable, cols: term.cols, rows: term.rows });
     term.focus();
+  }
+
+  /**
+   * A terminal for the program the debugger runs (see terminal_open). Returns its device, or null
+   * on Windows, where gdb opens a console window for the program instead.
+   */
+  async openForDebugger(): Promise<string | null> {
+    if (!isTauri()) return null;
+    await this.listen();
+    const term = this.widget();
+    term.reset();
+    this.stopped = false;
+    const id = ++this.runId;
+    const device = await invoke<string | null>("terminal_open", { id, cols: term.cols, rows: term.rows });
+    this.running = device !== null;
+    return device;
+  }
+
+  /** The program the debugger ran has ended. */
+  debugFinished(code: number) {
+    if (!this.running) return;
+    this.running = false;
+    const text = format(i18n.t.run.debugFinished, { code: String(code), hex: `0x${(code >>> 0).toString(16).toUpperCase()}` });
+    this.term?.write(`\r\n${dim(text)}\r\n`);
+  }
+
+  /** Closes the debugger's terminal (its program has ended or was stopped). */
+  async closeDebugger({ stopped = false } = {}) {
+    if (stopped && this.running) this.term?.write(`\r\n${dim(i18n.t.run.stopped)}\r\n`);
+    this.running = false;
+    await invoke("terminal_stop");
   }
 
   async stop() {
