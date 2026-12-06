@@ -46,7 +46,8 @@ export default defineConfig(() => ({
       : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // flatpak/ holds local Flatpak builds, whose sandbox has symlink loops.
+      ignored: ["**/src-tauri/**", "**/flatpak/**"],
     },
   },
 }));
