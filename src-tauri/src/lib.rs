@@ -1,5 +1,6 @@
 mod build;
 pub mod crash;
+mod debugger;
 mod dialogs;
 mod diagnostics;
 mod extensions;
@@ -27,6 +28,7 @@ fn flatpak() -> bool {
 pub fn run() {
     tauri::Builder::default()
         .manage(lsp::LspState::default())
+        .manage(debugger::DebuggerState::default())
         .manage(terminal::TerminalState::default())
         .manage(project::WatcherState::default())
         .setup(|app| {
@@ -45,6 +47,10 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             dialogs::pick_paths,
+            debugger::debugger_available,
+            debugger::debug_start,
+            debugger::debug_send,
+            debugger::debug_stop,
             files::read_text_file,
             files::write_text_file,
             files::create_text_file,
@@ -80,6 +86,7 @@ pub fn run() {
             toolchain::clangd_fallback_flags,
             fonts::system_fonts,
             terminal::terminal_run,
+            terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_stop,

@@ -19,7 +19,10 @@ struct Session {
     id: u64,
     master: Box<dyn MasterPty + Send>,
     writer: SharedWriter,
-    killer: Box<dyn ChildKiller + Send + Sync>,
+    /// None when gdb runs the program (see `terminal_open`).
+    killer: Option<Box<dyn ChildKiller + Send + Sync>>,
+    /// Kept open for gdb's program: with no open slave, reading the master fails at once.
+    _slave: Option<Box<dyn portable_pty::SlavePty + Send>>,
 }
 
 /// Keys from the user and answers to the console's cursor requests both go in.
@@ -161,7 +164,7 @@ where
         child_exited();
     });
 
-    Ok(Session { id, master: pty.master, writer, killer })
+    Ok(Session { id, master: pty.master, writer, killer: Some(killer), _slave: None })
 }
 
 /// `id` comes from the frontend, which knows it before the program starts: a short program can
@@ -201,6 +204,36 @@ pub async fn terminal_run(
     Ok(())
 }
 
+/// A terminal with no program in it, for the debugger: gdb starts the program on it
+/// (`-inferior-tty-set`). Returns the terminal's device, like /dev/pts/3. On Windows gdb gives
+/// the program a console of its own instead, so there's nothing to open and it returns None.
+#[tauri::command]
+pub async fn terminal_open(
+    app: AppHandle,
+    state: State<'_, TerminalState>,
+    id: u64,
+    cols: u16,
+    rows: u16,
+) -> Result<Option<String>, String> {
+    stop_session(&state);
+    if cfg!(windows) {
+        return Ok(None);
+    }
+    let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
+    let pty = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
+    let device = pty.master.tty_name().ok_or("no terminal device")?;
+    let mut reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let writer: SharedWriter = Arc::new(Mutex::new(pty.master.take_writer().map_err(|e| e.to_string())?));
+    std::thread::spawn(move || {
+        let mut buffer = [0u8; 4096];
+        while let Ok(read @ 1..) = reader.read(&mut buffer) {
+            let _ = app.emit(OUTPUT_EVENT, Output { id, data: buffer[..read].to_vec() });
+        }
+    });
+    *current(&state) = Some(Session { id, master: pty.master, writer, killer: None, _slave: Some(pty.slave) });
+    Ok(Some(device.to_string_lossy().into_owned()))
+}
+
 /// Keys typed in the terminal (already encoded by the terminal widget: Enter is "\r").
 #[tauri::command]
 pub async fn terminal_write(state: State<'_, TerminalState>, data: String) -> Result<(), String> {
@@ -233,7 +266,9 @@ fn forget_session(state: &TerminalState, id: u64) {
 fn stop_session(state: &TerminalState) {
     let running = current(state).take();
     if let Some(mut session) = running {
-        let _ = session.killer.kill();
+        if let Some(killer) = session.killer.as_mut() {
+            let _ = killer.kill();
+        }
         close(session);
     }
 }

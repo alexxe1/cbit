@@ -115,6 +115,19 @@ pub fn path_with_chosen() -> Option<OsString> {
     std::env::join_paths(std::iter::once(c.parent()?.to_path_buf()).chain(std::env::split_paths(&current))).ok()
 }
 
+/// gdb: next to the chosen compiler (MinGW ships them together), else from PATH, where the
+/// bundled toolchain goes first. None if there isn't one (macOS has no gdb).
+pub fn debugger_path() -> Option<PathBuf> {
+    if let Some((c, _)) = chosen() {
+        let next_to = c.with_file_name(exe("gdb"));
+        if next_to.is_file() {
+            return Some(next_to);
+        }
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).map(|dir| dir.join(exe("gdb"))).find(|gdb| gdb.is_file())
+}
+
 /// A command that runs a language's compiler.
 pub fn compiler_command(language: Language) -> Command {
     let mut command = background_command(compiler_path(language));
