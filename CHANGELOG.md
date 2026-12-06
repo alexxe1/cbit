@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- cbit is coming to Flathub: in that version Flatpak brings the updates and programs run in the Terminal tab.
+- On Linux, the open, save and folder dialogs show in front of the window instead of behind it.
+
 ## 1.0.0
 
 First stable version.

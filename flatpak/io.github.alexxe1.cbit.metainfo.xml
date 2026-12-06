@@ -80,6 +80,14 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.1" date="2026-12-06">
+      <description>
+        <p>First version on Flathub.</p>
+        <ul>
+          <li>The open, save and folder dialogs show in front of the window instead of behind it.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-06">
       <description>
         <p>First stable version.</p>
