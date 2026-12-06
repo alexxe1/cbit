@@ -27,6 +27,7 @@ class IntegratedTerminal {
   /** Events carry the run's id, so late output from an earlier run is ignored. */
   private runId = 0;
   private stopped = false;
+  private external = false;
   private listening: Promise<unknown> | null = null;
 
   private widget(): Terminal {
@@ -100,8 +101,11 @@ class IntegratedTerminal {
    * A terminal for the program the debugger runs (see terminal_open). Returns its device, or null
    * on Windows, where gdb opens a console window for the program instead.
    */
-  async openForDebugger(): Promise<string | null> {
+  /** The debugged program's terminal: a window of its own (`external`) or this panel. */
+  async openForDebugger(external: boolean): Promise<string | null> {
     if (!isTauri()) return null;
+    this.external = external;
+    if (external) return invoke<string | null>("debug_terminal_open");
     await this.listen();
     const term = this.widget();
     term.reset();
@@ -114,14 +118,23 @@ class IntegratedTerminal {
 
   /** The program the debugger ran has ended. */
   debugFinished(code: number) {
+    const text = format(i18n.t.run.debugFinished, { code: String(code), hex: `0x${(code >>> 0).toString(16).toUpperCase()}` });
+    if (this.external) {
+      invoke("debug_terminal_finish", { message: `\n${text}\n${i18n.t.run.pressAnyKey}` });
+      return;
+    }
     if (!this.running) return;
     this.running = false;
-    const text = format(i18n.t.run.debugFinished, { code: String(code), hex: `0x${(code >>> 0).toString(16).toUpperCase()}` });
     this.term?.write(`\r\n${dim(text)}\r\n`);
   }
 
   /** Closes the debugger's terminal (its program has ended or was stopped). */
   async closeDebugger({ stopped = false } = {}) {
+    if (this.external) {
+      // After debugFinished this does nothing: the window waits for a key.
+      if (stopped) await invoke("debug_terminal_close");
+      return;
+    }
     if (stopped && this.running) this.term?.write(`\r\n${dim(i18n.t.run.stopped)}\r\n`);
     this.running = false;
     await invoke("terminal_stop");

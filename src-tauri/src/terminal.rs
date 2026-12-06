@@ -216,22 +216,27 @@ pub async fn terminal_open(
     rows: u16,
 ) -> Result<Option<String>, String> {
     stop_session(&state);
-    if cfg!(windows) {
-        return Ok(None);
+    #[cfg(windows)]
+    {
+        let _ = (app, id, cols, rows);
+        Ok(None)
     }
-    let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
-    let pty = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
-    let device = pty.master.tty_name().ok_or("no terminal device")?;
-    let mut reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
-    let writer: SharedWriter = Arc::new(Mutex::new(pty.master.take_writer().map_err(|e| e.to_string())?));
-    std::thread::spawn(move || {
-        let mut buffer = [0u8; 4096];
-        while let Ok(read @ 1..) = reader.read(&mut buffer) {
-            let _ = app.emit(OUTPUT_EVENT, Output { id, data: buffer[..read].to_vec() });
-        }
-    });
-    *current(&state) = Some(Session { id, master: pty.master, writer, killer: None, _slave: Some(pty.slave) });
-    Ok(Some(device.to_string_lossy().into_owned()))
+    #[cfg(not(windows))]
+    {
+        let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
+        let pty = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
+        let device = pty.master.tty_name().ok_or("no terminal device")?;
+        let mut reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
+        let writer: SharedWriter = Arc::new(Mutex::new(pty.master.take_writer().map_err(|e| e.to_string())?));
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 4096];
+            while let Ok(read @ 1..) = reader.read(&mut buffer) {
+                let _ = app.emit(OUTPUT_EVENT, Output { id, data: buffer[..read].to_vec() });
+            }
+        });
+        *current(&state) = Some(Session { id, master: pty.master, writer, killer: None, _slave: Some(pty.slave) });
+        Ok(Some(device.to_string_lossy().into_owned()))
+    }
 }
 
 /// Keys typed in the terminal (already encoded by the terminal widget: Enter is "\r").

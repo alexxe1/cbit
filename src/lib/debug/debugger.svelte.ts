@@ -4,10 +4,11 @@ import { message } from "@tauri-apps/plugin-dialog";
 import { build } from "$lib/build/build.svelte";
 import { onBreakpointToggle } from "$lib/editor/breakpoints";
 import { setDebugValueProvider } from "$lib/editor/debugHover";
-import { workspace } from "$lib/editor/workspace.svelte";
+import { isWithinPath, workspace } from "$lib/editor/workspace.svelte";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { bottomPanel } from "$lib/panel.svelte";
 import { project } from "$lib/project/project.svelte";
+import { settings } from "$lib/settings/settings.svelte";
 import { terminal } from "$lib/terminal.svelte";
 
 // gdb's replies, as debugger.rs turns them into JSON. Values are strings, lists or objects.
@@ -95,6 +96,8 @@ class Debugger {
   private inserted = new Map<string, string>();
   /** Values at the last pause, by key. */
   private previous = new Map<string, string>();
+  /** The project's folder or the single file being debugged: deleting it ends the session. */
+  private target: string | null = null;
 
   constructor() {
     onBreakpointToggle(() => {
@@ -103,6 +106,11 @@ class Debugger {
     setDebugValueProvider((expression) => this.evaluate(expression));
     // On Windows a program that's running can't be rebuilt, and a rebuilt one wouldn't match.
     build.beforeBuild = () => this.stop();
+    project.onUnload = () => this.stop();
+    project.onRemoved = async (path) => {
+      const paused = this.frames[this.selectedFrame]?.path ?? null;
+      if ([this.target, paused].some((file) => file && isWithinPath(file, path))) await this.stop();
+    };
   }
 
   private listen() {
@@ -147,11 +155,13 @@ class Debugger {
     if (!result) return;
 
     this.status = "starting";
+    this.target = project.current?.root ?? workspace.active?.path ?? null;
     const id = ++this.sessionId;
     await this.listen();
     try {
-      const device = await terminal.openForDebugger();
-      if (device) bottomPanel.show("terminal");
+      const external = settings.runIn === "external";
+      const device = await terminal.openForDebugger(external);
+      if (device && !external) bottomPanel.show("terminal");
       await invoke("debug_start", { id, dir: parentDir(result.executable) });
       // mi-async lets breakpoints change while the program runs.
       for (const setting of ["confirm off", "mi-async on", "print pretty off", "debuginfod enabled off"]) {
@@ -165,6 +175,10 @@ class Debugger {
       await this.send("-exec-run");
     } catch (error) {
       await this.stop();
+      if (error === "no-terminal") {
+        await message(i18n.t.run.noTerminal, { title: "cbit", kind: "warning" });
+        return;
+      }
       await message(`${t.failed}\n\n${error instanceof Error ? error.message : error}`, {
         title: "cbit",
         kind: "error",
@@ -292,7 +306,8 @@ class Debugger {
       await this.finish();
       return;
     }
-    if (reason === "exited-signalled") {
+    // Closing the program's terminal window hangs it up: that ends the session too.
+    if (reason === "exited-signalled" || results["signal-name"] === "SIGHUP") {
       await this.stop();
       return;
     }
@@ -403,6 +418,7 @@ class Debugger {
 
   private reset() {
     this.status = "idle";
+    this.target = null;
     this.frames = [];
     this.variables = [];
     this.children = {};

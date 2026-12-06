@@ -6,12 +6,17 @@
 
 use std::ffi::OsString;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const RUN_FLAG: &str = "--cbit-run";
+/// `cbit --cbit-tty <file>`: a terminal window for the program gdb debugs.
+pub const TTY_FLAG: &str = "--cbit-tty";
+/// What cbit writes to the window's file when the program ends, followed by the message to show.
+const DONE: &str = "done\n";
 
 /// "Process returned {code} ({hex})   execution time: {time} s"
 fn finished_message(template: &str, code: i32, seconds: f64) -> String {
@@ -170,6 +175,106 @@ pub fn run_program(
 
     let mut command = new_terminal(&runner_args)?;
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Entry point with TTY_FLAG. Writes its terminal's device (/dev/pts/3) to `file`, for gdb's
+/// -inferior-tty-set, then waits while the program runs. When cbit writes DONE and a message to
+/// the file, it shows the message and waits for a key; if cbit deletes the file, the window closes.
+#[cfg(unix)]
+pub fn hold_terminal(args: &[String]) -> i32 {
+    let [file] = args else {
+        eprintln!("usage: cbit {TTY_FLAG} <file>");
+        return 2;
+    };
+    let file = Path::new(file);
+    // SAFETY: ttyname returns null or a pointer to a static, null-terminated buffer.
+    let name = unsafe { libc::ttyname(libc::STDIN_FILENO) };
+    if name.is_null() {
+        return 1;
+    }
+    let device = unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned();
+    if write_whole(file, &device).is_err() {
+        return 1;
+    }
+    loop {
+        std::thread::sleep(Duration::from_millis(100));
+        let Ok(contents) = std::fs::read_to_string(file) else { return 0 };
+        if let Some(message) = contents.strip_prefix(DONE) {
+            print!("{message}");
+            let _ = io::stdout().flush();
+            wait_for_key();
+            let _ = std::fs::remove_file(file);
+            return 0;
+        }
+    }
+}
+
+/// Writes to a temporary file and renames it, so the reader never sees half of it.
+fn write_whole(file: &Path, contents: &str) -> io::Result<()> {
+    let partial = file.with_extension("partial");
+    std::fs::write(&partial, contents)?;
+    std::fs::rename(partial, file)
+}
+
+/// The file shared with the debugger's terminal window, while there's one.
+static DEBUG_TERMINAL: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn debug_terminal() -> std::sync::MutexGuard<'static, Option<PathBuf>> {
+    DEBUG_TERMINAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Opens a terminal window for the program gdb debugs and returns its device. On Windows gdb
+/// opens a console itself (new-console), so it returns None.
+#[tauri::command]
+pub async fn debug_terminal_open() -> Result<Option<String>, String> {
+    if cfg!(not(unix)) {
+        return Ok(None);
+    }
+    debug_terminal_close();
+    tauri::async_runtime::spawn_blocking(|| {
+        let file = std::env::temp_dir().join(format!(
+            "cbit-tty-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |time| time.as_nanos())
+        ));
+        let runner = std::env::current_exe().map_err(|e| e.to_string())?;
+        let command_line = [
+            runner.to_string_lossy().into_owned(),
+            TTY_FLAG.to_string(),
+            file.to_string_lossy().into_owned(),
+        ];
+        new_terminal(&command_line)?.spawn().map_err(|e| e.to_string())?;
+        // Some terminals take a while to open the first window.
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < deadline {
+            if let Ok(device) = std::fs::read_to_string(&file) {
+                *debug_terminal() = Some(file);
+                return Ok(Some(device));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Err("terminal-timeout".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The program ended: the window shows `message` and closes after a key.
+#[tauri::command]
+pub fn debug_terminal_finish(message: String) {
+    if let Some(file) = debug_terminal().take() {
+        let _ = write_whole(&file, &format!("{DONE}{message}"));
+    }
+}
+
+/// Debugging stopped: the window closes.
+#[tauri::command]
+pub fn debug_terminal_close() {
+    if let Some(file) = debug_terminal().take() {
+        let _ = std::fs::remove_file(file);
+    }
 }
 
 #[cfg(target_os = "linux")]

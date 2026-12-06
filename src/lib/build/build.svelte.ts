@@ -29,6 +29,10 @@ export type Summary = { kind: "success" | "warning" | "error"; text: string };
 const COMPILER_NOT_FOUND = "compiler-not-found";
 
 const WATCH_INTERVAL_MS = 1000;
+
+function isSource(name: string): boolean {
+  return /\.(c|cc|cpp|cxx|c\+\+)$/i.test(name);
+}
 const STARTUP_GRACE_MS = 3000;
 
 class Build {
@@ -53,6 +57,11 @@ class Build {
 
   /** Runs before every build (the debugger stops, so the program can be replaced). */
   beforeBuild: (() => Promise<void>) | null = null;
+
+  /** There's a project, or the active tab is a C or C++ source file. */
+  get canBuild(): boolean {
+    return !!project.current || isSource(workspace.active?.name ?? "");
+  }
 
   /** What gcc and g++ use without -std, e.g. "C17"; null if unknown. */
   defaultStandards = $state<{ c: string | null; cpp: string | null }>({ c: null, cpp: null });
@@ -155,7 +164,7 @@ class Build {
 
     const doc = workspace.active;
     if (!doc) return null;
-    if (!/\.(c|cc|cpp|cxx|c\+\+)$/i.test(doc.name)) {
+    if (!isSource(doc.name)) {
       this.fail(t.notCSource);
       return null;
     }

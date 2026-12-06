@@ -112,7 +112,12 @@
   {@render iconGroup(editButtons)}
 
   <div class="build" role="group" aria-label={t.build}>
-    <button class="run" title={tooltip(t.buildAndRun, "F9")} onclick={() => build.runActive()}>
+    <button
+      class="run"
+      title={tooltip(t.buildAndRun, "F9")}
+      disabled={!build.canBuild}
+      onclick={() => build.runActive()}
+    >
       <Play size={14} strokeWidth={2.5} />
       {t.run}
       <kbd>F9</kbd>
@@ -120,6 +125,7 @@
     <button
       class="segment"
       title={tooltip(t.build, "Ctrl+F9")}
+      disabled={!build.canBuild}
       onclick={() => build.buildActive()}
     >
       {t.build}
@@ -128,6 +134,7 @@
       class="segment icon-only"
       title={t.rebuildAll}
       aria-label={t.rebuildAll}
+      disabled={!build.canBuild}
       onclick={() => build.buildActive({ clean: true })}
     >
       <RefreshCw size={15} strokeWidth={1.75} />
@@ -154,7 +161,7 @@
       title={tooltip(d.start, "F8")}
       aria-label={d.start}
       aria-pressed={debug.active}
-      disabled={debug.active}
+      disabled={debug.active || !build.canBuild}
       onclick={() => debug.start()}
     >
       <Bug size={17} strokeWidth={1.75} />
@@ -256,8 +263,15 @@
     background: var(--run);
   }
 
-  .run:hover {
+  .run:not(:disabled):hover {
     filter: brightness(1.08);
+  }
+
+  /* Nothing to build: the one filled button goes quiet too. */
+  .run:disabled {
+    opacity: 0.4;
+    color: var(--text-muted);
+    background: none;
   }
 
   .run kbd {
@@ -281,7 +295,7 @@
     color: var(--text-muted);
   }
 
-  .segment:hover {
+  .segment:not(:disabled):hover {
     color: var(--text);
     background: var(--hover);
   }

@@ -44,6 +44,11 @@ class ProjectState {
   /** Cut or copied in the tree, waiting to be pasted. */
   clipboard = $state.raw<{ path: string; mode: "cut" | "copy" } | null>(null);
 
+  /** Its tabs are about to close (another project opens, or this one closes): the debugger stops. */
+  onUnload: (() => Promise<void>) | null = null;
+  /** A file or folder went to the trash. */
+  onRemoved: ((path: string) => Promise<void>) | null = null;
+
   /** New files and folders go in the selected folder, next to the selected file, or in the root. */
   targetDir = $derived.by(() => {
     if (!this.current) return "";
@@ -83,6 +88,7 @@ class ProjectState {
       return false;
     }
     if (!(await workspace.closeAll())) return false;
+    await this.onUnload?.();
 
     this.current = project;
     settings.set("lastProject", project.file);
@@ -111,6 +117,7 @@ class ProjectState {
   /** Closes the project and its tabs. Returns false if the user cancels (unsaved changes). */
   async close(): Promise<boolean> {
     if (!(await workspace.closeAll())) return false;
+    await this.onUnload?.();
     this.current = null;
     this.tree = [];
     this.selected = null;
@@ -310,6 +317,7 @@ class ProjectState {
       return;
     }
     workspace.forget(path);
+    await this.onRemoved?.(path);
     if (this.selected && isWithin(this.selected.path, path)) this.selected = null;
     await this.refresh();
   }
