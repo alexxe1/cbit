@@ -61,6 +61,7 @@
 
   const d = $derived(i18n.t.debug);
   const paused = $derived(debug.status === "paused");
+  const programRunning = $derived(!debug.active && (build.running || terminal.running));
 
   /** Steps only work while the program is paused. */
   const stepButtons = $derived<IconButton[]>([
@@ -131,14 +132,16 @@
     >
       <RefreshCw size={15} strokeWidth={1.75} />
     </button>
+    <!-- While debugging, the debugger's own stop is the one that ends the program. -->
     <button
       class="segment icon-only stop"
-      class:running={build.running || terminal.running}
-      title={build.running || terminal.running ? t.stopRunning : t.stop}
-      aria-label={build.running || terminal.running ? t.stopRunning : t.stop}
+      class:running={programRunning}
+      title={programRunning ? t.stopRunning : t.stop}
+      aria-label={programRunning ? t.stopRunning : t.stop}
+      disabled={debug.active}
       onclick={() => build.stop()}
     >
-      <Square size={13} strokeWidth={2} fill={build.running || terminal.running ? "currentColor" : "none"} />
+      <Square size={13} strokeWidth={2} fill={programRunning ? "currentColor" : "none"} />
     </button>
   </div>
 
@@ -281,6 +284,12 @@
   .segment:hover {
     color: var(--text);
     background: var(--hover);
+  }
+
+  .segment:disabled {
+    opacity: 0.4;
+    background: none;
+    color: var(--text-muted);
   }
 
   /* Only lights up while there's something to stop. */

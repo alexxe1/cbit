@@ -296,21 +296,34 @@ class Debugger {
       await this.stop();
       return;
     }
-    // Stepping past the end of main lands in libc, which has no source: let the program end.
-    const frame = results.frame;
-    if (!frame?.fullname && (reason === "end-stepping-range" || reason === "function-finished")) {
-      await this.trySend("-exec-continue");
+    const frames = await this.loadFrames(results.frame);
+    const stepping = reason === "end-stepping-range" || reason === "function-finished";
+    if (stepping && !frames[0]?.path) {
+      // A step went into code whose source isn't here (libc): go back to the student's code, or,
+      // past the end of main, let the program end.
+      await this.trySend(frames.some((frame) => frame.path) ? "-exec-finish" : "-exec-continue");
       return;
     }
     this.status = "paused";
     this.signal = reason === "signal-received" ? (results["signal-meaning"] ?? results["signal-name"] ?? null) : null;
+    this.frames = frames;
+    // A crash inside scanf is the student's call to scanf: show that one.
+    const shown = Math.max(0, frames.findIndex((frame) => frame.path));
+    this.selectedFrame = shown;
+    if (shown > 0) await this.trySend(`-stack-select-frame ${shown}`);
+    const selected = frames[shown];
+    await workspace.showDebugLine(selected?.path && selected.line ? { path: selected.path, line: selected.line } : null);
+    await this.loadVariables(selected);
+  }
+
+  /** libc can come with debugging information but without its source: those frames get no path. */
+  private async loadFrames(fallback: Results | undefined): Promise<Frame[]> {
     const stack = await this.trySend("-stack-list-frames");
-    this.frames = ((stack?.results.stack ?? []) as Results[]).map(toFrame);
-    if (this.frames.length === 0 && frame) this.frames = [toFrame(frame)];
-    this.selectedFrame = 0;
-    const top = this.frames[0];
-    await workspace.showDebugLine(top?.path && top.line ? { path: top.path, line: top.line } : null);
-    await this.loadVariables(top);
+    let frames = ((stack?.results.stack ?? []) as Results[]).map(toFrame);
+    if (frames.length === 0 && fallback) frames = [toFrame(fallback)];
+    const paths = [...new Set(frames.flatMap((frame) => (frame.path ? [frame.path] : [])))];
+    const existing = new Set(await invoke<string[]>("existing_files", { paths }));
+    return frames.map((frame) => (frame.path && existing.has(frame.path) ? frame : { ...frame, path: null }));
   }
 
   /** The selected function's arguments and locals, recreated at every pause. */
