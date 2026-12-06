@@ -25,6 +25,8 @@ ejecuta en su propia ventana de consola o en una terminal dentro de cbit.
   un tema oscuro "Chalkboard" (pizarrón) y uno claro "Notebook" (cuaderno), en español e inglés.
 - **Se actualiza solo:** cbit avisa cuando hay una versión nueva y la instala si aceptas.
 - **En Windows viene todo incluido:** el instalador trae GCC (C y C++) y clangd.
+- **Tu compilador, si prefieres otro:** cbit usa el recomendado sin que hagas nada, y en Preferencias
+  lista cualquier otro gcc o clang de la computadora (MinGW, MSYS2…) para elegirlo.
 
 ## Descarga
 

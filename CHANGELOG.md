@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0
+
+First stable version.
+
+- Build and run C and C++ with gcc and g++, in a separate console window or in a Terminal tab inside cbit.
+- Projects are plain folders with a .cbit file; every .c and .cpp is built, and only what changed.
+- Errors show next to the line that caused them; completion, documentation and live errors come from clangd.
+- You can choose the compiler, and the recommended one is already selected.
+- The Windows installers include GCC and clangd; cbit tells you about new versions and installs them if you agree.
+- Chalkboard and Notebook themes, in English and Spanish.
+- macOS builds haven't been tested on a Mac yet.
+
 ## 0.9.7
 
 - You can choose the compiler: Preferences → Compiler lists the ones found on the computer (gcc, clang, MinGW, MSYS2…); "Automatic" stays the recommended one and says which it is. The first-run wizard asks when there's more than one.

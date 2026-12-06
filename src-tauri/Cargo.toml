@@ -1,6 +1,6 @@
 [package]
 name = "cbit"
-version = "0.9.7"
+version = "1.0.0"
 description = "A lightweight C IDE for students"
 authors = ["alexe1"]
 license = "MIT"

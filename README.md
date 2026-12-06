@@ -23,6 +23,8 @@ a terminal inside cbit.
   projector, a dark "Chalkboard" and a light "Notebook" theme, and English and Spanish.
 - **Updates itself:** cbit tells you when there's a new version and installs it if you agree.
 - **Windows includes everything:** the installer comes with GCC (C and C++) and clangd.
+- **Your compiler, if you prefer:** cbit uses the recommended one on its own, and lists any other
+  gcc or clang on the computer (MinGW, MSYS2…) in Preferences, to pick another.
 
 ## Download
 
