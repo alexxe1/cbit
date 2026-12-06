@@ -2,7 +2,7 @@
 
 <h1 align="center">cbit</h1>
 
-<p align="center"><a href="README.es.md">Leer en español</a></p>
+<p align="center"><a href="README.es.md">Leer en español</a> · <a href="https://cbit-ide.vercel.app/">Website</a></p>
 
 A lightweight desktop IDE for learning C and C++, made to replace Code::Blocks in university courses.
 Open a file or a project, press **Run** (F9), and your program runs in its own console window or in

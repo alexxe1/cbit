@@ -2,7 +2,7 @@
 
 <h1 align="center">cbit</h1>
 
-<p align="center"><a href="README.md">Read in English</a></p>
+<p align="center"><a href="README.md">Read in English</a> · <a href="https://cbit-ide.vercel.app/">Sitio web</a></p>
 
 Un entorno de desarrollo liviano para aprender C y C++, pensado para reemplazar a Code::Blocks en
 los cursos de la universidad. Abre un archivo o un proyecto, presiona **Run** (F9) y tu programa se
