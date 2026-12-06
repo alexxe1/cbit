@@ -78,7 +78,7 @@ int main()
 
 fn project_file_contents(name: &str, language: build::Language) -> String {
     let libs = match language {
-        build::Language::C => "# Libraries to link, e.g. [\"m\"] for math.h on Linux and macOS, or [\"pthread\"]",
+        build::Language::C => "# Libraries to link, e.g. [\"m\"] for math.h on Linux, or [\"pthread\"]",
         build::Language::Cpp => "# Libraries to link, e.g. [\"pthread\"]",
     };
     format!(
