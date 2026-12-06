@@ -26,6 +26,16 @@ a terminal inside cbit.
 - **Your compiler, if you prefer:** cbit uses the recommended one on its own, and lists any other
   gcc or clang on the computer (MinGW, MSYS2…) in Preferences, to pick another.
 
+## Screenshots
+
+![The light Notebook theme](docs/screenshots/notebook.png)
+
+![An error next to the line that caused it, and the Problems list](docs/screenshots/errors.png)
+
+![A program running in the Terminal tab inside cbit](docs/screenshots/terminal.png)
+
+![Project settings: warnings, language standard, libraries and include folders](docs/screenshots/project-settings.png)
+
 ## Download
 
 Get the latest version from [Releases](../../releases).

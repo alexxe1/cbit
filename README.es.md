@@ -28,6 +28,16 @@ ejecuta en su propia ventana de consola o en una terminal dentro de cbit.
 - **Tu compilador, si prefieres otro:** cbit usa el recomendado sin que hagas nada, y en Preferencias
   lista cualquier otro gcc o clang de la computadora (MinGW, MSYS2…) para elegirlo.
 
+## Capturas
+
+![El tema claro Notebook](docs/screenshots/notebook.png)
+
+![Un error al lado de la línea que lo causó, y la lista de Problemas](docs/screenshots/errors.png)
+
+![Un programa ejecutándose en la pestaña Terminal dentro de cbit](docs/screenshots/terminal.png)
+
+![Opciones del proyecto: advertencias, estándar del lenguaje, bibliotecas y carpetas de include](docs/screenshots/project-settings.png)
+
 ## Descarga
 
 Descarga la última versión desde [Releases](../../releases).
