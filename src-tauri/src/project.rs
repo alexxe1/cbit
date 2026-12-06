@@ -35,7 +35,7 @@ impl Default for BuildSettings {
     fn default() -> Self {
         Self {
             flags: build::default_flags(),
-            libs: vec!["m".into()],
+            libs: Vec::new(),
             include_dirs: Vec::new(),
         }
     }
@@ -77,10 +77,9 @@ int main()
 ";
 
 fn project_file_contents(name: &str, language: build::Language) -> String {
-    // C++ gets the math functions (<cmath>) with its standard library; C needs -lm for math.h.
     let libs = match language {
-        build::Language::C => "# Libraries to link: \"m\" is the math library (math.h)\nlibs = [\"m\"]",
-        build::Language::Cpp => "# Libraries to link, e.g. [\"pthread\"]\nlibs = []",
+        build::Language::C => "# Libraries to link, e.g. [\"m\"] for math.h on Linux and macOS, or [\"pthread\"]",
+        build::Language::Cpp => "# Libraries to link, e.g. [\"pthread\"]",
     };
     format!(
         "# cbit project
@@ -90,6 +89,7 @@ name = \"{name}\"
 # Options for the compiler (gcc for .c files, g++ for .cpp) and the linker
 flags = [\"-Wall\", \"-g\"]
 {libs}
+libs = []
 # Extra folders searched by #include \"...\", relative to this file, e.g. [\"app\", \"lib\"]
 include_dirs = []
 "
@@ -558,7 +558,7 @@ mod tests {
     fn project_file_without_build_section_uses_defaults() {
         let project: ProjectFile = toml::from_str("name = \"x\"").unwrap();
         assert_eq!(project.build.flags, build::default_flags());
-        assert_eq!(project.build.libs, vec!["m".to_string()]);
+        assert!(project.build.libs.is_empty());
     }
 
     #[test]
@@ -640,12 +640,12 @@ mod tests {
     }
 
     #[test]
-    fn cpp_projects_dont_link_the_math_library_by_default() {
-        let parent = temp_dir("cpp-libs");
-        let project = create(&parent, "tp1", build::Language::Cpp).unwrap();
-        assert!(load(Path::new(&project.file)).unwrap().0.build.libs.is_empty());
-        let c = create(&parent, "tp2", build::Language::C).unwrap();
-        assert_eq!(load(Path::new(&c.file)).unwrap().0.build.libs, ["m"]);
+    fn new_projects_dont_link_extra_libraries_by_default() {
+        let parent = temp_dir("default-libs");
+        for (name, language) in [("tp1", build::Language::Cpp), ("tp2", build::Language::C)] {
+            let project = create(&parent, name, language).unwrap();
+            assert!(load(Path::new(&project.file)).unwrap().0.build.libs.is_empty());
+        }
         fs::remove_dir_all(parent).unwrap();
     }
 

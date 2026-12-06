@@ -44,6 +44,7 @@ pub fn run() {
             files::delete_to_trash,
             build::build_file,
             build::compiler_version,
+            build::default_standards,
             runner::run_program,
             runner::is_program_running,
             runner::stop_program,

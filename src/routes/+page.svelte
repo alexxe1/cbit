@@ -2,6 +2,7 @@
   import Toolbar from "$lib/components/Toolbar.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import EditorArea from "$lib/components/EditorArea.svelte";
+  import UpdateToast from "$lib/components/UpdateToast.svelte";
   import BottomPanel from "$lib/components/BottomPanel.svelte";
   import StatusBar from "$lib/components/StatusBar.svelte";
   import NewDialog from "$lib/components/NewDialog.svelte";
@@ -80,7 +81,7 @@
     const last = settings.values.lastProject;
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
     // A few seconds later, so checking doesn't compete with opening the project.
-    if (settings.values.checkUpdates) setTimeout(() => updates.check(), UPDATE_CHECK_DELAY_MS);
+    if (settings.values.checkUpdates) setTimeout(() => updates.check({ announce: true }), UPDATE_CHECK_DELAY_MS);
   }
 
   /** Ctrl + wheel zooms the code. A touchpad sends many tiny deltas, so they add up to a step. */
@@ -127,6 +128,7 @@
 <WelcomeDialog />
 <PreferencesDialog />
 <ProjectSettingsDialog />
+<UpdateToast />
 
 <style>
   .app {

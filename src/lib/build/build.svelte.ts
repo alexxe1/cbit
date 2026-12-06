@@ -51,8 +51,12 @@ class Build {
   running = $state(false);
   private watch = 0;
 
+  /** What gcc and g++ use without -std, e.g. "C17"; null if unknown. */
+  defaultStandards = $state<{ c: string | null; cpp: string | null }>({ c: null, cpp: null });
+
   async detectCompiler() {
     this.compilerVersion = await invoke<string | null>("compiler_version");
+    if (this.compilerVersion) this.defaultStandards = await invoke("default_standards");
   }
 
   /** Builds the active file and, if that works, runs it in its own terminal window. */

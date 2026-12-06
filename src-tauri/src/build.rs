@@ -179,9 +179,72 @@ pub fn compiler_version() -> Option<String> {
     compiler_name(String::from_utf8_lossy(&output.stdout).lines().next()?)
 }
 
+/// What each compiler does when no `-std` is given, e.g. "C17" and "C++17".
+#[derive(Serialize)]
+pub struct DefaultStandards {
+    c: Option<String>,
+    cpp: Option<String>,
+}
+
+fn default_standard(language: Language) -> Option<String> {
+    let (lang_flag, macro_name) = match language {
+        Language::C => ("c", "__STDC_VERSION__"),
+        Language::Cpp => ("c++", "__cplusplus"),
+    };
+    let output = crate::toolchain::background_command(language.compiler())
+        .args(["-dM", "-E", "-x", lang_flag, "-"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let value = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("#define {macro_name} ")))?
+        .trim_end_matches('L')
+        .to_string();
+    standard_name(language, &value)
+}
+
+fn standard_name(language: Language, macro_value: &str) -> Option<String> {
+    let name = match (language, macro_value) {
+        (Language::C, "199409") => "C94",
+        (Language::C, "199901") => "C99",
+        (Language::C, "201112") => "C11",
+        (Language::C, "201710") => "C17",
+        (Language::C, "202311") => "C23",
+        (Language::Cpp, "199711") => "C++98",
+        (Language::Cpp, "201103") => "C++11",
+        (Language::Cpp, "201402") => "C++14",
+        (Language::Cpp, "201703") => "C++17",
+        (Language::Cpp, "202002") => "C++20",
+        (Language::Cpp, "202302") => "C++23",
+        _ => return None,
+    };
+    Some(name.to_string())
+}
+
+/// Async: it starts two compilers, which must not block the window.
+#[tauri::command]
+pub async fn default_standards() -> DefaultStandards {
+    DefaultStandards { c: default_standard(Language::C), cpp: default_standard(Language::Cpp) }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    #[test]
+    fn standards_are_named_from_the_compiler_macros() {
+        assert_eq!(standard_name(Language::C, "201710").unwrap(), "C17");
+        assert_eq!(standard_name(Language::Cpp, "201703").unwrap(), "C++17");
+        assert_eq!(standard_name(Language::C, "1"), None);
+    }
+
+    #[test]
+    fn the_default_standard_is_detected() {
+        if has_gcc() {
+            assert!(default_standard(Language::C).is_some());
+        }
+    }
 
     #[test]
     fn compiler_names_for_gcc_and_apple_clang() {

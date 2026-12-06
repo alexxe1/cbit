@@ -4,6 +4,7 @@ import { ask, message } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
+import { playChime } from "$lib/chime";
 import { workspace } from "$lib/editor/workspace.svelte";
 
 type UpdateState = "idle" | "checking" | "up-to-date" | "available" | "downloading" | "failed";
@@ -20,13 +21,20 @@ class Updates {
   available = $state<string | null>(null);
   /** 0 to 1, while downloading. */
   progress = $state(0);
+  /** The corner notice: only after the automatic check, and until the user answers it. */
+  toastOpen = $state(false);
   private update: Update | null = null;
 
   async loadCurrentVersion() {
     if (isTauri()) this.current ??= await getVersion();
   }
 
-  async check() {
+  dismissToast() {
+    this.toastOpen = false;
+  }
+
+  /** `announce`: a check nobody asked for, so a found update has to get noticed. */
+  async check({ announce = false } = {}) {
     if (!isTauri() || this.state === "checking" || this.state === "downloading") return;
     await this.loadCurrentVersion();
     this.state = "checking";
@@ -34,6 +42,10 @@ class Updates {
       this.update = await check();
       this.available = this.update?.version ?? null;
       this.state = this.update ? "available" : "up-to-date";
+      if (announce && this.update) {
+        this.toastOpen = true;
+        playChime();
+      }
     } catch (error) {
       console.warn("Couldn't check for updates:", error);
       this.state = "failed";
@@ -46,11 +58,12 @@ class Updates {
     if (!update) return;
     const t = i18n.t.updates;
     const notes = update.body?.trim();
-    const confirmed = await ask(t.question + (notes ? `\n\n${notes}` : ""), {
+    const confirmed = await ask(t.question + (notes ? `\n\n${t.changes}\n${notes}` : ""), {
       title: format(t.title, { version: update.version }),
       okLabel: t.install,
       cancelLabel: t.later,
     });
+    this.toastOpen = false;
     if (!confirmed || !(await workspace.confirmQuit())) return;
 
     this.state = "downloading";

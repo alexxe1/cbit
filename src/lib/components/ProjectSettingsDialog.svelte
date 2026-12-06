@@ -4,6 +4,7 @@
   import { tick } from "svelte";
   import { Plus, X } from "@lucide/svelte";
   import { format, i18n } from "$lib/i18n/i18n.svelte";
+  import { build } from "$lib/build/build.svelte";
   import { project } from "$lib/project/project.svelte";
   import { projectSettings } from "$lib/project/projectSettings.svelte";
   import {
@@ -200,7 +201,9 @@
             <section>
               <label class="heading" for="{uid}-standard">{t.standard}</label>
               <select id="{uid}-standard" name="standard" bind:value={choices.standard}>
-                <option value="">{t.standardDefault}</option>
+                <option value="">
+                  {build.defaultStandards.c ? format(t.standardDefaultIs, { standard: build.defaultStandards.c }) : t.standardDefault}
+                </option>
                 {#each C_STANDARDS as standard (standard)}
                   <option value={standard}>{standardLabels[standard]}</option>
                 {/each}
@@ -211,7 +214,9 @@
             <section>
               <label class="heading" for="{uid}-cpp-standard">{t.cppStandard}</label>
               <select id="{uid}-cpp-standard" name="cpp-standard" bind:value={choices.cppStandard}>
-                <option value="">{t.cppStandardDefault}</option>
+                <option value="">
+                  {build.defaultStandards.cpp ? format(t.cppStandardDefaultIs, { standard: build.defaultStandards.cpp }) : t.cppStandardDefault}
+                </option>
                 {#each CPP_STANDARDS as standard (standard)}
                   <option value={standard}>{standard.toUpperCase()}</option>
                 {/each}
