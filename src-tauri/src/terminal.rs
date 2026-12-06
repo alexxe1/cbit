@@ -8,7 +8,7 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -18,8 +18,40 @@ const EXIT_EVENT: &str = "terminal://exit";
 struct Session {
     id: u64,
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    writer: SharedWriter,
     killer: Box<dyn ChildKiller + Send + Sync>,
+}
+
+/// Keys from the user and answers to the console's cursor requests both go in.
+type SharedWriter = Arc<Mutex<Box<dyn Write + Send>>>;
+
+fn send(writer: &SharedWriter, data: &[u8]) -> std::io::Result<()> {
+    let mut writer = writer.lock().unwrap_or_else(PoisonError::into_inner);
+    writer.write_all(data)?;
+    writer.flush()
+}
+
+/// "Where is the cursor?" (DSR). portable-pty creates Windows pseudo consoles with
+/// PSEUDOCONSOLE_INHERIT_CURSOR, so the console asks this first and nothing runs until it gets an
+/// answer.
+const CURSOR_REQUEST: &[u8] = b"\x1b[6n";
+const CURSOR_ANSWER: &[u8] = b"\x1b[1;1R";
+
+/// Takes the cursor requests out of `data`, returning how many there were.
+fn take_cursor_requests(data: &[u8]) -> (Vec<u8>, usize) {
+    let mut rest = Vec::with_capacity(data.len());
+    let mut found = 0;
+    let mut i = 0;
+    while i < data.len() {
+        if data[i..].starts_with(CURSOR_REQUEST) {
+            found += 1;
+            i += CURSOR_REQUEST.len();
+        } else {
+            rest.push(data[i]);
+            i += 1;
+        }
+    }
+    (rest, found)
 }
 
 #[derive(Default)]
@@ -77,6 +109,35 @@ where
     C: FnOnce() + Send + 'static,
 {
     let pty = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
+    let mut reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let writer: SharedWriter = Arc::new(Mutex::new(pty.master.take_writer().map_err(|e| e.to_string())?));
+
+    // Reading starts before anything runs in the console: on Windows the console waits for the
+    // answer to its cursor request before it lets the first program start.
+    let Callbacks { mut output, exit, child_exited } = callbacks;
+    let (exit_sender, exit_receiver) = mpsc::channel();
+    let answers = Arc::clone(&writer);
+    std::thread::spawn(move || {
+        let mut buffer = [0u8; 4096];
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => {
+                    let (data, requests) = take_cursor_requests(&buffer[..read]);
+                    for _ in 0..requests {
+                        let _ = send(&answers, CURSOR_ANSWER);
+                    }
+                    if !data.is_empty() {
+                        output(&data);
+                    }
+                }
+            }
+        }
+        // All output is out by now, so the "process returned" line comes after it.
+        let (code, seconds) = exit_receiver.recv().unwrap_or((None, 0.0));
+        exit(code, seconds);
+    });
+
     #[cfg(windows)]
     use_utf8(&pty)?;
 
@@ -89,29 +150,12 @@ where
     let mut child = pty.slave.spawn_command(command).map_err(|e| e.to_string())?;
     let started = Instant::now();
     drop(pty.slave); // otherwise the output never ends: cbit would hold the console open
-
-    let mut reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
-    let writer = pty.master.take_writer().map_err(|e| e.to_string())?;
     let killer = child.clone_killer();
 
-    let Callbacks { mut output, exit, child_exited } = callbacks;
-    let (exit_sender, exit_receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let code = child.wait().ok().map(|status| status.exit_code());
         let _ = exit_sender.send((code, started.elapsed().as_secs_f64()));
         child_exited();
-    });
-    std::thread::spawn(move || {
-        let mut buffer = [0u8; 4096];
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) | Err(_) => break,
-                Ok(read) => output(&buffer[..read]),
-            }
-        }
-        // All output is out by now, so the "process returned" line comes after it.
-        let (code, seconds) = exit_receiver.recv().unwrap_or((None, 0.0));
-        exit(code, seconds);
     });
 
     Ok(Session { id, master: pty.master, writer, killer })
@@ -160,7 +204,7 @@ pub async fn terminal_write(state: State<'_, TerminalState>, data: String) -> Re
     let mut session = current(&state);
     let Some(session) = session.as_mut() else { return Ok(()) };
     // The program may have just ended: its input is gone, which isn't worth an error.
-    let _ = session.writer.write_all(data.as_bytes()).and_then(|()| session.writer.flush());
+    let _ = send(&session.writer, data.as_bytes());
     Ok(())
 }
 
@@ -205,6 +249,12 @@ mod tests {
 
     /// The reason for the PTY: a prompt without \n must show up before the program waits for input.
     #[test]
+    fn cursor_requests_are_answered_not_shown() {
+        assert_eq!(take_cursor_requests(b"\x1b[6n\x1b[?25lhola"), (b"\x1b[?25lhola".to_vec(), 1));
+        assert_eq!(take_cursor_requests(b"hola"), (b"hola".to_vec(), 0));
+    }
+
+    #[test]
     fn prompt_shows_before_input_and_input_reaches_the_program() {
         if !has_gcc() {
             return;
@@ -232,7 +282,7 @@ mod tests {
             child_exited: || {},
         };
         let size = PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 };
-        let mut session = spawn(1, &program.to_string_lossy(), size, callbacks).unwrap();
+        let session = spawn(1, &program.to_string_lossy(), size, callbacks).unwrap();
 
         let mut seen = String::new();
         let read_until = |seen: &mut String, text: &str| {
@@ -242,8 +292,7 @@ mod tests {
             }
         };
         read_until(&mut seen, "Nombre: ");
-        session.writer.write_all(b"Ana\r").unwrap();
-        session.writer.flush().unwrap();
+        send(&session.writer, b"Ana\r").unwrap();
         read_until(&mut seen, "Hola Ana");
         assert_eq!(exit.recv_timeout(Duration::from_secs(5)).unwrap(), Some(3));
         std::fs::remove_dir_all(dir).unwrap();
