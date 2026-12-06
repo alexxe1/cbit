@@ -17,6 +17,10 @@ pub const RUN_FLAG: &str = "--cbit-run";
 pub const TTY_FLAG: &str = "--cbit-tty";
 /// What cbit writes to the window's file when the program ends, followed by the message to show.
 const DONE: &str = "done\n";
+/// What the window writes to its file when the user closes it.
+const CLOSED: &str = "closed\n";
+/// Sent to the frontend when the debugger's terminal window is closed.
+const CLOSED_EVENT: &str = "debug://terminal-closed";
 
 /// "Process returned {code} ({hex})   execution time: {time} s"
 fn finished_message(template: &str, code: i32, seconds: f64) -> String {
@@ -193,11 +197,22 @@ pub fn hold_terminal(args: &[String]) -> i32 {
         return 1;
     }
     let device = unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned();
+    // gdb makes this terminal the program's controlling terminal (so Ctrl+C and closing the
+    // window reach the program), which fails while it's still ours. Giving it up sends SIGHUP
+    // to this process, so that's ignored first.
+    // SAFETY: plain calls on the standard-input descriptor.
+    unsafe {
+        libc::signal(libc::SIGHUP, libc::SIG_IGN);
+        libc::ioctl(libc::STDIN_FILENO, libc::TIOCNOTTY);
+    }
     if write_whole(file, &device).is_err() {
         return 1;
     }
     loop {
-        std::thread::sleep(Duration::from_millis(100));
+        if window_closed() {
+            let _ = write_whole(file, CLOSED);
+            return 0;
+        }
         let Ok(contents) = std::fs::read_to_string(file) else { return 0 };
         if let Some(message) = contents.strip_prefix(DONE) {
             print!("{message}");
@@ -207,6 +222,14 @@ pub fn hold_terminal(args: &[String]) -> i32 {
             return 0;
         }
     }
+}
+
+/// Waits up to 100 ms for the terminal window to close (its end of the terminal hangs up).
+#[cfg(unix)]
+fn window_closed() -> bool {
+    let mut stdin = libc::pollfd { fd: libc::STDIN_FILENO, events: 0, revents: 0 };
+    // SAFETY: one valid pollfd, for the duration of the call.
+    unsafe { libc::poll(&mut stdin, 1, 100) > 0 && stdin.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
 }
 
 /// Writes to a temporary file and renames it, so the reader never sees half of it.
@@ -226,7 +249,7 @@ fn debug_terminal() -> std::sync::MutexGuard<'static, Option<PathBuf>> {
 /// Opens a terminal window for the program gdb debugs and returns its device. On Windows gdb
 /// opens a console itself (new-console), so it returns None.
 #[tauri::command]
-pub async fn debug_terminal_open() -> Result<Option<String>, String> {
+pub async fn debug_terminal_open(app: tauri::AppHandle) -> Result<Option<String>, String> {
     if cfg!(not(unix)) {
         return Ok(None);
     }
@@ -250,7 +273,8 @@ pub async fn debug_terminal_open() -> Result<Option<String>, String> {
         let deadline = Instant::now() + Duration::from_secs(15);
         while Instant::now() < deadline {
             if let Ok(device) = std::fs::read_to_string(&file) {
-                *debug_terminal() = Some(file);
+                *debug_terminal() = Some(file.clone());
+                std::thread::spawn(move || watch_window(app, file));
                 return Ok(Some(device));
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -259,6 +283,20 @@ pub async fn debug_terminal_open() -> Result<Option<String>, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Tells the frontend if the user closes the window. Ends when the file goes away: the session
+/// ended, or the window closed after the program's exit message.
+fn watch_window(app: tauri::AppHandle, file: PathBuf) {
+    use tauri::Emitter;
+    while let Ok(contents) = std::fs::read_to_string(&file) {
+        if contents == CLOSED {
+            let _ = std::fs::remove_file(&file);
+            let _ = app.emit(CLOSED_EVENT, ());
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 /// The program ended: the window shows `message` and closes after a key.

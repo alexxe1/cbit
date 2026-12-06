@@ -109,7 +109,9 @@
 
 <header class="toolbar">
   {@render iconGroup(fileButtons)}
+  <span class="divider" aria-hidden="true"></span>
   {@render iconGroup(editButtons)}
+  <span class="divider" aria-hidden="true"></span>
 
   <div class="build" role="group" aria-label={t.build}>
     <button
@@ -153,6 +155,7 @@
   </div>
 
   <span class="build-status {build.status}" role="status">{buildStatus}</span>
+  <span class="divider" aria-hidden="true"></span>
 
   <div class="icons" role="group" aria-label={d.panel}>
     <button
@@ -197,7 +200,14 @@
   .toolbar {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 12px;
+  }
+
+  /* Groups are told apart by a line, not boxes: only the build group has a frame. */
+  .divider {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
   }
 
   .icons {

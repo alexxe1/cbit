@@ -121,6 +121,8 @@ class Debugger {
       listen<{ id: number }>("debug://exit", (event) => {
         if (event.payload.id === this.sessionId && this.active) this.finish();
       }),
+      // The user closed the program's terminal window.
+      listen("debug://terminal-closed", () => this.stop()),
     ]);
     return this.listening;
   }
