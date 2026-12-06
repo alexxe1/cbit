@@ -6,10 +6,15 @@
   import FontChoice from "./settings/FontChoice.svelte";
   import ErrorDisplayChoice from "./settings/ErrorDisplayChoice.svelte";
   import RunChoice from "./settings/RunChoice.svelte";
+  import CompilerChoice from "./settings/CompilerChoice.svelte";
+  import { compilers } from "$lib/build/compilers.svelte";
 
-  const STEPS = 4;
   let dialog: HTMLDialogElement;
   let step = $state(1);
+
+  // The compiler step only exists when there's something to choose from.
+  const steps = $derived(["welcome", "code", "errors", ...(compilers.others.length ? ["compiler"] : []), "run"]);
+  const current = $derived(steps[step - 1]);
 
   const t = $derived(i18n.t.welcome);
   const p = $derived(i18n.t.preferences);
@@ -29,25 +34,28 @@
 <dialog bind:this={dialog} aria-labelledby="welcome-title" aria-describedby="welcome-intro" onclose={finish}>
   <header>
     <h2 id="welcome-title">
-      {[t.title, t.codeTitle, t.errorsTitle, t.runTitle][step - 1]}
+      {{ welcome: t.title, code: t.codeTitle, errors: t.errorsTitle, compiler: t.compilerTitle, run: t.runTitle }[current]}
     </h2>
-    <span class="dots" role="img" aria-label={format(t.step, { current: step, total: STEPS })}>
-      {#each { length: STEPS } as _, i}<span class:on={i + 1 === step}></span>{/each}
+    <span class="dots" role="img" aria-label={format(t.step, { current: step, total: steps.length })}>
+      {#each steps as _, i}<span class:on={i + 1 === step}></span>{/each}
     </span>
   </header>
 
-  {#if step === 1}
+  {#if current === "welcome"}
     <p id="welcome-intro" class="intro">{t.intro}</p>
     <h3>{p.language}</h3>
     <LanguageChoice />
     <h3>{p.theme}</h3>
     <ThemeChoice />
-  {:else if step === 2}
+  {:else if current === "code"}
     <p id="welcome-intro" class="intro">{t.codeIntro}</p>
     <FontChoice />
-  {:else if step === 3}
+  {:else if current === "errors"}
     <p id="welcome-intro" class="intro">{p.errorDisplay}</p>
     <ErrorDisplayChoice />
+  {:else if current === "compiler"}
+    <p id="welcome-intro" class="intro">{t.compilerIntro}</p>
+    <CompilerChoice />
   {:else}
     <p id="welcome-intro" class="intro">{t.runIntro}</p>
     <RunChoice />
@@ -59,7 +67,7 @@
     {:else}
       <button class="secondary" onclick={() => step--}>{t.back}</button>
     {/if}
-    {#if step < STEPS}
+    {#if step < steps.length}
       <button class="primary" onclick={() => step++}>{t.next}</button>
     {:else}
       <button class="primary" onclick={finish}>{t.start}</button>

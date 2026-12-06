@@ -147,6 +147,9 @@ where
         command.cwd(dir); // so fopen("datos.txt") finds files next to the program
     }
     command.env("TERM", "xterm-256color");
+    if let Some(path) = crate::toolchain::path_with_chosen() {
+        command.env("PATH", path); // the DLLs of the compiler that built it
+    }
     let mut child = pty.slave.spawn_command(command).map_err(|e| e.to_string())?;
     let started = Instant::now();
     drop(pty.slave); // otherwise the output never ends: cbit would hold the console open

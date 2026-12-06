@@ -209,6 +209,14 @@ class LanguageServer {
     this.status = available ? "off" : "unavailable";
   }
 
+  /** The compiler changed: clangd learns the new one's headers by starting over. */
+  async compilerChanged() {
+    const running = this.client !== null;
+    this.stop();
+    await this.detect();
+    if (running) this.host?.reattach();
+  }
+
   /** Editor extension for a document; empty when clangd can't help with it. */
   extensionFor(path: string | null, name: string): Extension {
     if (!path || !C_LIKE.test(name) || this.status === "unavailable" || this.status === "unknown") return [];

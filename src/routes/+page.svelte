@@ -2,6 +2,7 @@
   import Toolbar from "$lib/components/Toolbar.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import EditorArea from "$lib/components/EditorArea.svelte";
+  import { compilers } from "$lib/build/compilers.svelte";
   import UpdateToast from "$lib/components/UpdateToast.svelte";
   import BottomPanel from "$lib/components/BottomPanel.svelte";
   import StatusBar from "$lib/components/StatusBar.svelte";
@@ -73,10 +74,12 @@
     }
     if (isTauri()) tempFolder = await tempDir().catch(() => null);
     try {
-      await Promise.all([settings.load(), languageServer.detect()]);
+      await settings.load(); // the chosen compiler is known after this
+      await Promise.all([languageServer.detect(), isTauri() ? build.detectCompiler() : null]);
     } finally {
       hideLoadingScreen();
     }
+    compilers.search(); // not awaited: the wizard and Preferences show them when they arrive
     project.pruneRecent();
     const last = settings.values.lastProject;
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
@@ -101,7 +104,6 @@
     window.addEventListener("wheel", onWheel, { passive: false });
     start();
     if (!isTauri()) return () => window.removeEventListener("wheel", onWheel);
-    build.detectCompiler();
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
       if (!(await workspace.confirmQuit())) event.preventDefault();
     });

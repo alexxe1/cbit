@@ -110,8 +110,7 @@ pub fn with_exe_extension(path: PathBuf) -> PathBuf {
 
 /// Runs gcc (or g++, for C++) inside `dir`.
 pub fn gcc(dir: &Path, language: Language, args: &[String]) -> Result<GccRun, String> {
-    let compiler = language.compiler();
-    let mut command = crate::toolchain::background_command(compiler);
+    let mut command = crate::toolchain::compiler_command(language);
     // A localized gcc prints "aviso:" instead of "warning:", which would break parsing.
     command.args(args).current_dir(dir).env("LC_ALL", "C");
 
@@ -127,7 +126,7 @@ pub fn gcc(dir: &Path, language: Language, args: &[String]) -> Result<GccRun, St
     Ok(GccRun {
         success: output.status.success(),
         exit_code: output.status.code(),
-        command: format!("{compiler} {}", args.join(" ")),
+        command: format!("{} {}", language.compiler(), args.join(" ")),
         output: text,
     })
 }
@@ -161,7 +160,7 @@ pub async fn build_file(path: String) -> Result<BuildResult, String> {
 
 /// "gcc (Ubuntu 13.3.0-6ubuntu2) 13.3.0" -> "gcc 13.3.0". On macOS `gcc` is Apple's clang:
 /// "Apple clang version 17.0.0 (clang-1700.0.13.5)" -> "clang 17.0.0".
-fn compiler_name(first_line: &str) -> Option<String> {
+pub fn compiler_name(first_line: &str) -> Option<String> {
     let words: Vec<&str> = first_line.split_whitespace().collect();
     match words.iter().position(|word| *word == "version") {
         Some(i) if first_line.contains("clang") => words.get(i + 1).map(|v| format!("clang {v}")),
@@ -172,7 +171,7 @@ fn compiler_name(first_line: &str) -> Option<String> {
 /// None if there's no compiler (on macOS, also when the command line tools aren't installed).
 #[tauri::command]
 pub fn compiler_version() -> Option<String> {
-    let output = crate::toolchain::background_command(COMPILER).arg("--version").output().ok()?;
+    let output = crate::toolchain::compiler_command(Language::C).arg("--version").output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -191,7 +190,7 @@ fn default_standard(language: Language) -> Option<String> {
         Language::C => ("c", "__STDC_VERSION__"),
         Language::Cpp => ("c++", "__cplusplus"),
     };
-    let output = crate::toolchain::background_command(language.compiler())
+    let output = crate::toolchain::compiler_command(language)
         .args(["-dM", "-E", "-x", lang_flag, "-"])
         .stdin(std::process::Stdio::null())
         .output()

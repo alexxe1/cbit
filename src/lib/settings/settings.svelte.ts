@@ -49,6 +49,8 @@ export type Settings = {
   /** Language chosen last in the New dialog. */
   codeLanguage: CodeLanguage;
   runIn: RunIn;
+  /** The C compiler to use; "" is automatic (the one that comes with cbit, or the system's gcc). */
+  compiler: string;
 };
 
 export const FONT_SIZE = { min: 10, max: 32, default: 15 };
@@ -69,6 +71,7 @@ const DEFAULTS: Settings = {
   codeLanguage: "c",
   // The separate window is what students know from Code::Blocks.
   runIn: "external",
+  compiler: "",
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
@@ -109,12 +112,18 @@ class SettingsState {
       }
     }
     this.apply();
+    await this.applyCompiler();
     this.loaded = true;
+  }
+
+  private async applyCompiler() {
+    if (isTauri()) await invoke("set_compiler", { path: this.values.compiler });
   }
 
   async set<K extends keyof Settings>(key: K, value: Settings[K]) {
     this.values[key] = value;
     this.apply();
+    if (key === "compiler") await this.applyCompiler();
     await this.store?.set(key, value);
   }
 

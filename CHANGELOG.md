@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.7
+
+- You can choose the compiler: Preferences → Compiler lists the ones found on the computer (gcc, clang, MinGW, MSYS2…); "Automatic" stays the recommended one and says which it is. The first-run wizard asks when there's more than one.
+- An update notice shows in a corner of the window, with a soft sound, when cbit finds a new version at startup.
+- The update dialog lists the changes under "Changes:".
+- Project settings show which standard the compiler uses by default, for example "gcc's default: C17 (recommended)".
+- New C projects don't link the math library by default (only Linux needs it for math.h: add "m" in Project settings → Libraries).
+
 ## 0.9.6
 
 - The integrated terminal on Windows runs the program and shows its output (in 0.9.5 it stayed empty).

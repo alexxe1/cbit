@@ -15,6 +15,7 @@
   import FontChoice from "./settings/FontChoice.svelte";
   import ErrorDisplayChoice from "./settings/ErrorDisplayChoice.svelte";
   import RunChoice from "./settings/RunChoice.svelte";
+  import CompilerChoice from "./settings/CompilerChoice.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.preferences);
@@ -22,6 +23,7 @@
     { id: "appearance", label: t.appearance },
     { id: "editor", label: t.editor },
     { id: "errors", label: t.errors },
+    { id: "compiler", label: t.compiler },
     { id: "run", label: t.run },
     { id: "about", label: t.about },
   ]);
@@ -82,6 +84,9 @@
       {:else if preferences.section === "errors"}
         <h3>{t.errorDisplay}</h3>
         <ErrorDisplayChoice />
+      {:else if preferences.section === "compiler"}
+        <h3>{t.compiler}</h3>
+        <CompilerChoice />
       {:else if preferences.section === "run"}
         <h3>{t.runIn}</h3>
         <RunChoice />

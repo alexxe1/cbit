@@ -45,6 +45,8 @@ pub fn run() {
             build::build_file,
             build::compiler_version,
             build::default_standards,
+            toolchain::set_compiler,
+            toolchain::list_compilers,
             runner::run_program,
             runner::is_program_running,
             runner::stop_program,

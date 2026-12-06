@@ -214,6 +214,9 @@ fn new_terminal(command_line: &[String]) -> Result<Command, String> {
     command
         .args(&command_line[1..])
         .creation_flags(CREATE_NEW_CONSOLE);
+    if let Some(path) = crate::toolchain::path_with_chosen() {
+        command.env("PATH", path); // the DLLs of the compiler that built the program
+    }
     Ok(command)
 }
 

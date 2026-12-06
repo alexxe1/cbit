@@ -1,4 +1,4 @@
-export type PreferencesSection = "appearance" | "editor" | "errors" | "run" | "about";
+export type PreferencesSection = "appearance" | "editor" | "errors" | "compiler" | "run" | "about";
 
 class PreferencesWindow {
   open = $state(false);
