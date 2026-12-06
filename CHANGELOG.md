@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.6
+
+- The integrated terminal on Windows runs the program and shows its output (in 0.9.5 it stayed empty).
+
 ## 0.9.5
 
 - Options in the project's flags reach the linker too, so -fsanitize=address and similar options work.
