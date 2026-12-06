@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Debugger (gdb): breakpoints (F5 or click the margin), next line (F7), step into (Shift+F7), step out (Ctrl+F7), run to cursor (F4) and continue (F8), with Code::Blocks' shortcuts.
+- While debugging, a panel on the right shows the local variables (structs, arrays and pointers unfold; what changed is highlighted) and the call stack; hovering a name shows its value.
+- The program being debugged runs where you chose: a separate window or the Terminal tab.
+- Build, Run and Debug are off when there's nothing to build, and the toolbar groups are separated by thin lines.
+- macOS has no gdb, so debugging isn't available there yet.
+
 ## 1.0.1
 
 - cbit is coming to Flathub: in that version Flatpak brings the updates and programs run in the Terminal tab.

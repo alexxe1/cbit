@@ -80,6 +80,16 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.0" date="2026-12-06">
+      <description>
+        <p>A debugger, with gdb.</p>
+        <ul>
+          <li>Breakpoints, stepping, run to cursor and continue, with Code::Blocks' shortcuts.</li>
+          <li>A panel with the local variables and the call stack while debugging.</li>
+          <li>Build, Run and Debug are off when there's nothing to build.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-12-06">
       <description>
         <p>First version on Flathub.</p>
