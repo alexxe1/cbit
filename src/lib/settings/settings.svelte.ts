@@ -100,11 +100,14 @@ class SettingsState {
   loaded = $state(false);
   /** Where user themes and translations live; null outside the app. */
   configFolder = $state<string | null>(null);
+  /** Installed from Flathub: Flatpak brings the updates, and there's no terminal window to open. */
+  flatpak = $state(false);
   private store: Store | null = null;
 
   /** Loads the saved settings (only inside the app; the browser keeps the defaults). */
   async load() {
     if (isTauri()) {
+      this.flatpak = await invoke<boolean>("flatpak");
       this.store = await load("settings.json", { autoSave: 300, defaults: {} });
       for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
         const saved = await this.store.get(key);
@@ -118,6 +121,11 @@ class SettingsState {
 
   private async applyCompiler() {
     if (isTauri()) await invoke("set_compiler", { path: this.values.compiler });
+  }
+
+  /** Where Run starts programs. */
+  get runIn(): RunIn {
+    return this.flatpak ? "integrated" : this.values.runIn;
   }
 
   async set<K extends keyof Settings>(key: K, value: Settings[K]) {

@@ -220,6 +220,13 @@ pub fn existing_files(paths: Vec<String>) -> Vec<String> {
 /// Sends a file or folder to the system trash, so a mistake can be undone.
 #[tauri::command]
 pub fn delete_to_trash(path: String) -> Result<(), String> {
+    // In Flatpak the trash crate would use the app's private data folder, so nobody would find
+    // the file again. GLib goes through the trash portal instead.
+    #[cfg(target_os = "linux")]
+    if crate::is_flatpak() {
+        use gio::prelude::FileExt;
+        return gio::File::for_path(&path).trash(gio::Cancellable::NONE).map_err(|e| e.to_string());
+    }
     trash::delete(&path).map_err(|e| e.to_string())
 }
 

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=cbit
+GenericName=C and C++ IDE
+GenericName[es]=IDE de C y C++
+Comment=A lightweight IDE for learning C and C++
+Comment[es]=Un IDE liviano para aprender C y C++
+Exec=cbit
+Icon=io.github.alexxe1.cbit
+Terminal=false
+Categories=Development;IDE;
+Keywords=c;c++;cpp;gcc;compiler;programming;code;
+Keywords[es]=c;c++;cpp;gcc;compilador;programación;código;
+StartupWMClass=cbit

@@ -84,7 +84,7 @@
     const last = settings.values.lastProject;
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
     // A few seconds later, so checking doesn't compete with opening the project.
-    if (settings.values.checkUpdates) setTimeout(() => updates.check({ announce: true }), UPDATE_CHECK_DELAY_MS);
+    if (settings.values.checkUpdates && !settings.flatpak) setTimeout(() => updates.check({ announce: true }), UPDATE_CHECK_DELAY_MS);
   }
 
   /** Ctrl + wheel zooms the code. A touchpad sends many tiny deltas, so they add up to a step. */

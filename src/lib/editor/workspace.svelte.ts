@@ -1,6 +1,7 @@
 import { tick } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
-import { message, save } from "@tauri-apps/plugin-dialog";
+import { message } from "@tauri-apps/plugin-dialog";
+import { pickSavePath } from "$lib/fileDialogs";
 import { redo, undo } from "@codemirror/commands";
 import { EditorState, type Text, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -225,7 +226,7 @@ class Workspace {
     if (!doc) return false;
 
     const defaultPath = doc.path ?? this.suggestSavePath(doc.name) ?? doc.name;
-    const path = await save({ defaultPath, filters: fileFilters() });
+    const path = await pickSavePath(defaultPath, fileFilters());
     if (!path) return false;
     return this.write(doc, path);
   }

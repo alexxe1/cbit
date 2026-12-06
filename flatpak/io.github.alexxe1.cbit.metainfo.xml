@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.alexxe1.cbit</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>cbit</name>
+  <summary>A lightweight IDE for learning C and C++</summary>
+  <summary xml:lang="es">Un IDE liviano para aprender C y C++</summary>
+  <developer id="io.github.alexxe1">
+    <name>alexe1</name>
+  </developer>
+  <description>
+    <p>
+      cbit is a small, fast IDE made for students and teachers who write C and C++. Open a file or a
+      project, press Run (F9) and the program runs.
+    </p>
+    <ul>
+      <li>Projects are plain folders with a .cbit file: every .c and .cpp in them is built, and only what changed.</li>
+      <li>Compiler errors show next to the line that caused them, in a Problems list or in a popup.</li>
+      <li>Completion, function documentation, live errors and go to definition, from clangd.</li>
+      <li>Programs run in a Terminal tab inside cbit, where they can read what you type.</li>
+      <li>Fonts that tell l, 1 and I apart, readable on a projector, with a dark Chalkboard theme and a light Notebook theme.</li>
+      <li>In English and Spanish.</li>
+    </ul>
+    <p>
+      GCC, G++ and clangd come with this package, so there is nothing else to install.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.alexxe1.cbit.desktop</launchable>
+  <provides>
+    <binary>cbit</binary>
+  </provides>
+  <url type="homepage">https://cbit-ide.vercel.app/</url>
+  <url type="bugtracker">https://github.com/alexxe1/cbit/issues</url>
+  <url type="vcs-browser">https://github.com/alexxe1/cbit</url>
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+    <category>Education</category>
+  </categories>
+  <keywords>
+    <keyword>C</keyword>
+    <keyword>C++</keyword>
+    <keyword>gcc</keyword>
+    <keyword>compiler</keyword>
+    <keyword>programming</keyword>
+  </keywords>
+  <branding>
+    <color type="primary" scheme_preference="light">#eceee9</color>
+    <color type="primary" scheme_preference="dark">#1d2522</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A C project in the Chalkboard theme</caption>
+      <image>https://raw.githubusercontent.com/alexxe1/cbit/8365da88df23b04db0f2a5cee58c48bb738df8f3/docs/screenshot.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The light Notebook theme</caption>
+      <image>https://raw.githubusercontent.com/alexxe1/cbit/8365da88df23b04db0f2a5cee58c48bb738df8f3/docs/screenshots/notebook.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Errors next to the line that caused them</caption>
+      <image>https://raw.githubusercontent.com/alexxe1/cbit/8365da88df23b04db0f2a5cee58c48bb738df8f3/docs/screenshots/errors.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A program running in the Terminal tab</caption>
+      <image>https://raw.githubusercontent.com/alexxe1/cbit/8365da88df23b04db0f2a5cee58c48bb738df8f3/docs/screenshots/terminal.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Project settings</caption>
+      <image>https://raw.githubusercontent.com/alexxe1/cbit/8365da88df23b04db0f2a5cee58c48bb738df8f3/docs/screenshots/project-settings.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-06">
+      <description>
+        <p>First stable version.</p>
+        <ul>
+          <li>Build and run C and C++ with gcc and g++, in a Terminal tab inside cbit.</li>
+          <li>Projects are plain folders with a .cbit file; every .c and .cpp is built, and only what changed.</li>
+          <li>Errors show next to the line that caused them; completion, documentation and live errors come from clangd.</li>
+          <li>Chalkboard and Notebook themes, in English and Spanish.</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

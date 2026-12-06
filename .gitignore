@@ -12,3 +12,8 @@ vite.config.ts.timestamp-*
 # Windows toolchain, downloaded by scripts/fetch-toolchain.mjs
 /src-tauri/toolchain/
 /src-tauri/toolchain-cache/
+
+# Local Flatpak builds
+/flatpak/.flatpak-builder/
+/flatpak/build-dir/
+/flatpak/repo/

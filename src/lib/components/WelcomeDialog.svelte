@@ -13,7 +13,13 @@
   let step = $state(1);
 
   // The compiler step only exists when there's something to choose from.
-  const steps = $derived(["welcome", "code", "errors", ...(compilers.others.length ? ["compiler"] : []), "run"]);
+  const steps = $derived([
+    "welcome",
+    "code",
+    "errors",
+    ...(compilers.others.length ? ["compiler"] : []),
+    ...(settings.flatpak ? [] : ["run"]),
+  ]);
   const current = $derived(steps[step - 1]);
 
   const t = $derived(i18n.t.welcome);
@@ -56,7 +62,7 @@
   {:else if current === "compiler"}
     <p id="welcome-intro" class="intro">{t.compilerIntro}</p>
     <CompilerChoice />
-  {:else}
+  {:else if current === "run"}
     <p id="welcome-intro" class="intro">{t.runIntro}</p>
     <RunChoice />
   {/if}

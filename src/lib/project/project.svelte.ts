@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { message, open } from "@tauri-apps/plugin-dialog";
+import { message } from "@tauri-apps/plugin-dialog";
+import { pickFiles } from "$lib/fileDialogs";
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
@@ -59,8 +60,7 @@ class ProjectState {
       ? [projects]
       : [{ name: t.projectsAndFiles, extensions: ["cbit", ...sources.extensions] }, projects, sources];
 
-    const selected = await open({ multiple: !projectsOnly, filters });
-    const paths = selected === null ? [] : Array.isArray(selected) ? selected : [selected];
+    const paths = await pickFiles({ multiple: !projectsOnly, filters });
 
     const projectFile = paths.find((p) => p.toLowerCase().endsWith(".cbit"));
     if (projectFile) await this.open(projectFile);

@@ -6,6 +6,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { playChime } from "$lib/chime";
 import { workspace } from "$lib/editor/workspace.svelte";
+import { settings } from "$lib/settings/settings.svelte";
 
 type UpdateState = "idle" | "checking" | "up-to-date" | "available" | "downloading" | "failed";
 
@@ -35,7 +36,7 @@ class Updates {
 
   /** `announce`: a check nobody asked for, so a found update has to get noticed. */
   async check({ announce = false } = {}) {
-    if (!isTauri() || this.state === "checking" || this.state === "downloading") return;
+    if (!isTauri() || settings.flatpak || this.state === "checking" || this.state === "downloading") return;
     await this.loadCurrentVersion();
     this.state = "checking";
     try {

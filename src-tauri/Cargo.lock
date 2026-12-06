@@ -468,6 +468,8 @@ dependencies = [
  "arboard",
  "encoding_rs",
  "fontdb",
+ "gio",
+ "gtk",
  "libc",
  "notify",
  "portable-pty",

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { pickFolder } from "$lib/fileDialogs";
   import { tick } from "svelte";
   import { Plus, X } from "@lucide/svelte";
   import { format, i18n } from "$lib/i18n/i18n.svelte";
@@ -88,8 +88,8 @@
     folderError = "";
     const root = project.current?.root;
     if (!root) return;
-    const picked = await open({ directory: true, defaultPath: root });
-    if (typeof picked !== "string" || samePath(picked, root)) return;
+    const picked = await pickFolder(root);
+    if (!picked || samePath(picked, root)) return;
     if (!isWithinPath(picked, root)) {
       folderError = t.folderOutside;
       return;

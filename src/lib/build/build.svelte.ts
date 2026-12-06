@@ -66,7 +66,7 @@ class Build {
 
     const t = i18n.t.run;
     const name = result.executable.split(/[\\/]/).pop() ?? result.executable;
-    if (settings.values.runIn === "integrated") {
+    if (settings.runIn === "integrated") {
       bottomPanel.show("terminal");
       await tick(); // the tab shows the terminal, which then knows its size
       try {

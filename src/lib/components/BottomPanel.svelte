@@ -11,7 +11,7 @@
 
   // The Terminal tab is only there for programs that run inside cbit.
   const tabs = $derived<PanelTab[]>(
-    settings.values.runIn === "integrated" || terminal.running ? ["problems", "buildLog", "terminal"] : ["problems", "buildLog"],
+    settings.runIn === "integrated" || terminal.running ? ["problems", "buildLog", "terminal"] : ["problems", "buildLog"],
   );
   const problemCount = $derived(build.errorCount + build.warningCount);
 

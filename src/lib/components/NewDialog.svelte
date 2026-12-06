@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FileCode, FolderPlus } from "@lucide/svelte";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { pickFolder } from "$lib/fileDialogs";
   import { homeDir } from "@tauri-apps/api/path";
   import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
@@ -63,8 +63,8 @@
   }
 
   async function chooseLocation() {
-    const selected = await open({ directory: true, defaultPath: location || undefined });
-    if (typeof selected === "string") {
+    const selected = await pickFolder(location || undefined);
+    if (selected) {
       location = selected;
       error = "";
     }

@@ -169,6 +169,7 @@ export const en = {
     installUpdate: "Install",
     checkFailed: "Couldn't check for updates. Is this computer connected to the internet?",
     onlyInApp: "Updates are checked in the installed app.",
+    updatesFromFlatpak: "This copy of cbit came from Flathub, so updates arrive through your software center (or flatpak update).",
     theme: "Theme",
     language: "Language",
     yours: "yours",

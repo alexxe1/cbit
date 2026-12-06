@@ -1,0 +1,64 @@
+id: io.github.alexxe1.cbit
+# The SDK rather than the Platform: it brings gcc, g++, make and gdb for the students' programs.
+runtime: org.gnome.Sdk
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+  - org.freedesktop.Sdk.Extension.llvm22
+command: cbit
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # gcc and clangd need real paths to the student's files; the file chooser portal only gives
+  # document-portal paths.
+  - --filesystem=home
+  # Show in file manager.
+  - --talk-name=org.freedesktop.FileManager1
+
+modules:
+  - name: cbit
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      env:
+        CARGO_HOME: /run/build/cbit/cargo
+        CARGO_NET_OFFLINE: 'true'
+        npm_config_cache: /run/build/cbit/flatpak-node/npm-cache
+        npm_config_offline: 'true'
+    build-commands:
+      - npm ci --offline
+      - npm run build
+      - cargo build --release --offline --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
+      - install -Dm755 src-tauri/target/release/cbit /app/bin/cbit
+      - install -Dm644 flatpak/io.github.alexxe1.cbit.desktop /app/share/applications/io.github.alexxe1.cbit.desktop
+      - install -Dm644 flatpak/io.github.alexxe1.cbit.metainfo.xml /app/share/metainfo/io.github.alexxe1.cbit.metainfo.xml
+      - install -Dm644 app-icon.svg /app/share/icons/hicolor/scalable/apps/io.github.alexxe1.cbit.svg
+    sources:
+      # Flathub's copy points at a release tag instead (see flatpak/README.md).
+      - type: dir
+        path: ..
+        skip:
+          - flatpak/.flatpak-builder
+          - flatpak/build-dir
+          - flatpak/repo
+          - node_modules
+          - build
+          - .svelte-kit
+          - src-tauri/target
+          - src-tauri/toolchain
+          - src-tauri/toolchain-cache
+          - src-tauri/gen
+      - cargo-sources.json
+      - node-sources.json
+
+  - name: clangd
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 /usr/lib/sdk/llvm22/bin/clangd /app/bin/clangd
+      - mkdir -p /app/lib && cp -a /usr/lib/sdk/llvm22/lib/libclang-cpp.so* /usr/lib/sdk/llvm22/lib/libLLVM.so* /app/lib/
+      # clangd looks for its own headers (stddef.h, stdarg.h) next to the binary.
+      - mkdir -p /app/lib/clang/22 && cp -a /usr/lib/sdk/llvm22/lib/clang/22/include /app/lib/clang/22/

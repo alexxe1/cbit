@@ -24,7 +24,7 @@
     { id: "editor", label: t.editor },
     { id: "errors", label: t.errors },
     { id: "compiler", label: t.compiler },
-    { id: "run", label: t.run },
+    ...(settings.flatpak ? [] : [{ id: "run" as const, label: t.run }]),
     { id: "about", label: t.about },
   ]);
 
@@ -98,27 +98,31 @@
           <button class="link" onclick={() => openUrl(REPOSITORY)}>{t.sourceCode}</button>
         </p>
         <h3>{t.updates}</h3>
-        <label class="check">
-          <input
-            type="checkbox"
-            checked={settings.values.checkUpdates}
-            onchange={(e) => settings.set("checkUpdates", e.currentTarget.checked)}
-          />
-          {t.checkUpdates}
-        </label>
-        <div class="update-row">
-          <button
-            class="secondary"
-            disabled={!isTauri() || updates.state === "checking" || updates.state === "downloading"}
-            onclick={() => updates.check()}
-          >
-            {t.checkNow}
-          </button>
-          {#if updates.state === "available"}
-            <button class="secondary" onclick={() => updates.install()}>{t.installUpdate}</button>
-          {/if}
-          <span class="hint" role="status">{updateStatus}</span>
-        </div>
+        {#if settings.flatpak}
+          <p class="hint">{t.updatesFromFlatpak}</p>
+        {:else}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={settings.values.checkUpdates}
+              onchange={(e) => settings.set("checkUpdates", e.currentTarget.checked)}
+            />
+            {t.checkUpdates}
+          </label>
+          <div class="update-row">
+            <button
+              class="secondary"
+              disabled={!isTauri() || updates.state === "checking" || updates.state === "downloading"}
+              onclick={() => updates.check()}
+            >
+              {t.checkNow}
+            </button>
+            {#if updates.state === "available"}
+              <button class="secondary" onclick={() => updates.install()}>{t.installUpdate}</button>
+            {/if}
+            <span class="hint" role="status">{updateStatus}</span>
+          </div>
+        {/if}
       {/if}
     </div>
     <footer>

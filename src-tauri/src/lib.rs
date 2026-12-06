@@ -1,5 +1,6 @@
 mod build;
 pub mod crash;
+mod dialogs;
 mod diagnostics;
 mod extensions;
 mod files;
@@ -11,6 +12,16 @@ mod terminal;
 mod toolchain;
 
 use tauri::Manager;
+
+/// Installed from Flathub: Flatpak handles updates, and the sandbox has no terminal emulator.
+pub fn is_flatpak() -> bool {
+    cfg!(target_os = "linux") && std::path::Path::new("/.flatpak-info").exists()
+}
+
+#[tauri::command]
+fn flatpak() -> bool {
+    is_flatpak()
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -33,6 +44,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
+            dialogs::pick_paths,
             files::read_text_file,
             files::write_text_file,
             files::create_text_file,
@@ -71,7 +83,8 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_stop,
-            crash::set_ui_language
+            crash::set_ui_language,
+            flatpak
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
