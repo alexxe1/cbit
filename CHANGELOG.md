@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- On Windows, closing the program's console while debugging ends the session instead of leaving it stuck.
+- On Windows, a note under "Inside cbit" explains that the debugger always runs the program in a separate window.
+
 ## 1.1.0
 
 - Debugger (gdb): breakpoints (F5 or click the margin), next line (F7), step into (Shift+F7), step out (Ctrl+F7), run to cursor (F4) and continue (F8), with Code::Blocks' shortcuts.
