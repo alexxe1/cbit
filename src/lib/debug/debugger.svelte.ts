@@ -98,6 +98,7 @@ class Debugger {
   private previous = new Map<string, string>();
   /** The project's folder or the single file being debugged: deleting it ends the session. */
   private target: string | null = null;
+  private watchTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor() {
     onBreakpointToggle(() => {
@@ -175,6 +176,7 @@ class Debugger {
       await this.syncBreakpoints();
       if (until) await this.trySend(`-break-insert -t -f --source ${quote(until.path)} --line ${until.line}`);
       await this.send("-exec-run");
+      this.watchProgram(id, result.executable);
     } catch (error) {
       await this.stop();
       if (error === "no-terminal") {
@@ -418,7 +420,28 @@ class Debugger {
     this.reset();
   }
 
+  /**
+   * Ends the session if the program disappears without gdb saying so. On Windows, closing its
+   * console with the X while it's paused kills it, and gdb only notices on the next step.
+   */
+  private watchProgram(id: number, executable: string) {
+    let seen = false;
+    let checking = false;
+    clearInterval(this.watchTimer);
+    this.watchTimer = setInterval(async () => {
+      if (checking || id !== this.sessionId || !this.active) return;
+      checking = true;
+      const running = await invoke<boolean>("is_program_running", { executable });
+      if (running) seen = true;
+      // A program that just ended normally is reported by gdb within moments: give it that time.
+      if (seen && !running) await new Promise((resolve) => setTimeout(resolve, 500));
+      checking = false;
+      if (seen && !running && id === this.sessionId && this.active) await this.stop();
+    }, 1000);
+  }
+
   private reset() {
+    clearInterval(this.watchTimer);
     this.status = "idle";
     this.target = null;
     this.frames = [];
