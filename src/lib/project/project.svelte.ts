@@ -1,7 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { message } from "@tauri-apps/plugin-dialog";
-import { pickFiles } from "$lib/fileDialogs";
+import { pickFiles, pickFolder, pickSavePath } from "$lib/fileDialogs";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
@@ -56,22 +57,80 @@ class ProjectState {
     return this.selected.isDir ? this.selected.path : parentDir(this.selected.path);
   });
 
-  /** Shows the open dialog; .cbit files open as projects, anything else in a tab. */
+  /**
+   * Shows the open dialog. Projects (.cbit, a Code::Blocks .cbp or a .zip to unpack) open as the
+   * project, anything else in a tab.
+   */
   async openDialog(projectsOnly = false) {
     const t = i18n.t.dialogs;
     const projects = { name: t.cbitProjects, extensions: ["cbit"] };
+    const imports = { name: t.importable, extensions: ["zip", "cbp"] };
     const sources = { name: t.cFiles, extensions: ["c", "h", "cpp", "hpp", "cc"] };
     const filters = projectsOnly
-      ? [projects]
-      : [{ name: t.projectsAndFiles, extensions: ["cbit", ...sources.extensions] }, projects, sources];
+      ? [{ name: t.allProjects, extensions: ["cbit", ...imports.extensions] }, projects, imports]
+      : [
+          { name: t.projectsAndFiles, extensions: ["cbit", ...imports.extensions, ...sources.extensions] },
+          projects,
+          imports,
+          sources,
+        ];
 
     const paths = await pickFiles({ multiple: !projectsOnly, filters });
 
-    const projectFile = paths.find((p) => p.toLowerCase().endsWith(".cbit"));
-    if (projectFile) await this.open(projectFile);
+    const projectFile = paths.find((p) => /\.(cbit|cbp|zip)$/i.test(p));
+    if (projectFile) await this.openAny(projectFile);
     for (const path of paths.filter((p) => p !== projectFile)) {
       await workspace.openPath(path);
     }
+  }
+
+  /** Opens a .cbit; a .cbp gets a .cbit next to it, and a .zip is unpacked where the user picks. */
+  private async openAny(path: string) {
+    const lower = path.toLowerCase();
+    if (lower.endsWith(".cbit")) {
+      await this.open(path);
+      return;
+    }
+    try {
+      let file: string;
+      if (lower.endsWith(".zip")) {
+        const parent = await pickFolder(parentDir(path));
+        if (!parent) return;
+        file = await invoke<string>("import_zip_project", { archive: path, parent });
+      } else {
+        file = await invoke<string>("import_codeblocks_project", { file: path });
+      }
+      await this.open(file);
+    } catch (error) {
+      const t = i18n.t.dialogs;
+      const reason = t.importErrors[String(error) as keyof typeof t.importErrors] ?? error;
+      await showError(format(t.importError, { name: baseName(path) }), reason);
+    }
+  }
+
+  /** Saves the project's files, then packs the folder (without bin/) into a .zip. */
+  async exportZip() {
+    const current = this.current;
+    if (!current) return;
+    if (!(await workspace.saveAll((path) => this.contains(path)))) return;
+    const t = i18n.t.dialogs;
+    const folder = baseName(current.root);
+    const dest = await pickSavePath(joinPath(parentDir(current.root), `${folder}.zip`), [
+      { name: t.zipArchives, extensions: ["zip"] },
+    ]);
+    if (!dest) return;
+    try {
+      await invoke("export_project", { file: current.file, dest });
+    } catch (error) {
+      await showError(format(t.exportError, { name: current.name }), error);
+      return;
+    }
+    const answer = await message(format(t.exported, { name: baseName(dest) }), {
+      title: "cbit",
+      kind: "info",
+      buttons: { ok: i18n.t.sidebar.showInFileManager, cancel: t.close },
+    });
+    if (answer === i18n.t.sidebar.showInFileManager) await revealItemInDir(dest);
   }
 
   /**

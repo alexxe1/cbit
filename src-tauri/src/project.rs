@@ -76,7 +76,7 @@ int main()
 }
 ";
 
-fn project_file_contents(name: &str, language: build::Language) -> String {
+pub(crate) fn project_file_contents(name: &str, language: build::Language) -> String {
     let libs = match language {
         build::Language::C => "# Libraries to link, e.g. [\"m\"] for math.h on Linux, or [\"pthread\"]",
         build::Language::Cpp => "# Libraries to link, e.g. [\"pthread\"]",
@@ -97,7 +97,7 @@ include_dirs = []
 }
 
 /// Letters (any language), digits, spaces, '-', '_' and '.'; no path separators or quotes.
-fn is_valid_name(name: &str) -> bool {
+pub(crate) fn is_valid_name(name: &str) -> bool {
     let name = name.trim();
     !name.is_empty()
         && name.len() <= 64
@@ -123,7 +123,7 @@ fn describe(file: &Path, root: &Path, name: String) -> Project {
     }
 }
 
-fn is_skipped(name: &str) -> bool {
+pub(crate) fn is_skipped(name: &str) -> bool {
     name.starts_with('.') || name == OUTPUT_DIR
 }
 
@@ -164,7 +164,7 @@ fn list(dir: &Path, depth: usize) -> Vec<Entry> {
 }
 
 /// Every .c file under `root`, as paths relative to it.
-fn source_files(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn source_files(root: &Path) -> Vec<PathBuf> {
     fn collect(dir: &Path, root: &Path, depth: usize, out: &mut Vec<PathBuf>) {
         let Ok(read) = fs::read_dir(dir) else { return };
         for item in read.filter_map(Result::ok) {
@@ -391,18 +391,18 @@ pub fn compilation_database_changes(file: String) -> Result<serde_json::Value, S
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectSettings {
-    name: String,
-    flags: Vec<String>,
-    libs: Vec<String>,
-    include_dirs: Vec<String>,
+    pub(crate) name: String,
+    pub(crate) flags: Vec<String>,
+    pub(crate) libs: Vec<String>,
+    pub(crate) include_dirs: Vec<String>,
 }
 
-fn is_valid_lib(lib: &str) -> bool {
+pub(crate) fn is_valid_lib(lib: &str) -> bool {
     !lib.is_empty() && !lib.starts_with('-') && lib.chars().all(|c| c.is_ascii_alphanumeric() || "_-+.".contains(c))
 }
 
 /// Relative to the project, inside it: "app", "lib/include".
-fn is_valid_include_dir(dir: &str) -> bool {
+pub(crate) fn is_valid_include_dir(dir: &str) -> bool {
     let path = Path::new(dir);
     !dir.is_empty() && path.is_relative() && path.components().all(|c| matches!(c, std::path::Component::Normal(_)))
 }
@@ -412,7 +412,7 @@ fn string_array(items: &[String]) -> toml_edit::Item {
 }
 
 /// Rewrites only the settings' values, so the user's comments and layout in the file survive.
-fn save_settings(file: &Path, settings: &ProjectSettings) -> Result<(), String> {
+pub(crate) fn save_settings(file: &Path, settings: &ProjectSettings) -> Result<(), String> {
     if !is_valid_name(&settings.name) {
         return Err("invalid-name".into());
     }

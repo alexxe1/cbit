@@ -467,6 +467,7 @@ version = "1.1.1"
 dependencies = [
  "arboard",
  "encoding_rs",
+ "flate2",
  "fontdb",
  "gio",
  "gtk",
@@ -474,6 +475,7 @@ dependencies = [
  "notify",
  "portable-pty",
  "rfd",
+ "roxmltree",
  "serde",
  "serde_json",
  "sysinfo",
@@ -489,6 +491,7 @@ dependencies = [
  "trash",
  "ttf-parser",
  "windows-sys 0.59.0",
+ "zip",
 ]
 
 [[package]]
@@ -6171,6 +6174,7 @@ checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.3",
  "indexmap 2.14.2",
  "libc",

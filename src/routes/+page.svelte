@@ -1,5 +1,6 @@
 <script lang="ts">
   import Toolbar from "$lib/components/Toolbar.svelte";
+  import { presentation } from "$lib/presentation.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import EditorArea from "$lib/components/EditorArea.svelte";
   import { compilers } from "$lib/build/compilers.svelte";
@@ -120,7 +121,7 @@
 <!-- Files may have been added or removed outside cbit while it was in the background. -->
 <svelte:window onkeydown={handleShortcut} onfocus={() => project.refresh()} oncontextmenu={onContextMenu} />
 
-<div class="app" class:debugging={debug.active}>
+<div class="app" class:debugging={debug.active} class:presenting={presentation.active}>
   <div class="area-toolbar"><Toolbar /></div>
   <div class="area-sidebar"><Sidebar /></div>
   <div class="area-editor"><EditorArea /></div>
@@ -162,6 +163,29 @@
       "sidebar bottom  bottom"
       "status  status  status";
     grid-template-columns: 200px 1fr 260px;
+  }
+
+  /* Presenting: the code gets the width the project tree had. */
+  .app.presenting {
+    grid-template-areas:
+      "toolbar"
+      "editor"
+      "bottom"
+      "status";
+    grid-template-columns: 1fr;
+  }
+
+  .app.presenting.debugging {
+    grid-template-areas:
+      "toolbar toolbar"
+      "editor  debug"
+      "bottom  bottom"
+      "status  status";
+    grid-template-columns: 1fr 260px;
+  }
+
+  .app.presenting .area-sidebar {
+    display: none;
   }
 
   .area-toolbar { grid-area: toolbar; }

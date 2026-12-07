@@ -6,6 +6,7 @@ mod diagnostics;
 mod extensions;
 mod files;
 mod fonts;
+mod import;
 mod lsp;
 mod project;
 pub mod runner;
@@ -81,6 +82,9 @@ pub fn run() {
             project::compilation_database_changes,
             project::read_project_settings,
             project::write_project_settings,
+            import::export_project,
+            import::import_zip_project,
+            import::import_codeblocks_project,
             extensions::user_extensions,
             lsp::lsp_start,
             lsp::lsp_send,

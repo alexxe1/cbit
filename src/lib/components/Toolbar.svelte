@@ -13,6 +13,7 @@
     ZoomOut,
     ZoomIn,
     Settings,
+    Presentation,
     Bug,
     StepForward,
     RedoDot,
@@ -30,12 +31,15 @@
   import { terminal } from "$lib/terminal.svelte";
   import { format } from "$lib/i18n/i18n.svelte";
   import { debug } from "$lib/debug/debugger.svelte";
+  import { presentation } from "$lib/presentation.svelte";
 
   type IconButton = {
     icon: Component;
     label: string;
     shortcut?: string;
     action?: () => void;
+    /** For toggles: whether it's on. */
+    pressed?: boolean;
   };
 
   const t = $derived(i18n.t.toolbar);
@@ -56,6 +60,13 @@
   const zoomButtons = $derived<IconButton[]>([
     { icon: ZoomOut, label: t.zoomOut, shortcut: "Ctrl+-", action: () => settings.zoom(-1) },
     { icon: ZoomIn, label: t.zoomIn, shortcut: "Ctrl++", action: () => settings.zoom(1) },
+    {
+      icon: Presentation,
+      label: t.presentation,
+      shortcut: "F10",
+      action: () => presentation.toggle(),
+      pressed: presentation.active,
+    },
     { icon: Settings, label: t.preferences, shortcut: "Ctrl+,", action: () => preferences.show() },
   ]);
 
@@ -97,8 +108,10 @@
     {#each buttons as button}
       <button
         class="icon"
+        class:on={button.pressed}
         title={tooltip(button.label, button.shortcut)}
         aria-label={button.label}
+        aria-pressed={button.pressed}
         onclick={button.action}
       >
         <button.icon size={17} strokeWidth={1.75} />
@@ -238,6 +251,10 @@
     opacity: 0.4;
     background: none;
     color: var(--text-muted);
+  }
+
+  .icon.on {
+    color: var(--yellow);
   }
 
   /* Debugging: the bug stays lit while the session lasts. */

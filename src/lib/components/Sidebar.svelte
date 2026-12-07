@@ -27,6 +27,7 @@
       { label: t.newProject, run: () => newDialog.show("project") },
       "separator",
       { label: t.projectSettings, run: () => projectSettings.show() },
+      { label: t.exportZip, run: () => project.exportZip() },
       { label: t.showInFileManager, run: () => revealItemInDir(project.current!.file) },
       { label: t.closeProject, run: () => project.close() },
     ]);
