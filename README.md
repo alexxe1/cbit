@@ -18,8 +18,13 @@ open source.
   code, where a `printf` without a newline shows up before `scanf`, as in a real console.
 - **Help while you type** (with clangd): completion, function documentation, live errors and
   go to definition (F12).
+- **Debugger** (gdb): breakpoints, step by step, and the local variables and call stack in a
+  panel.
 - **Made for classrooms:** fonts that tell `l`, `1` and `I` apart and stay readable on a
-  projector, a dark "Chalkboard" and a light "Notebook" theme, and English and Spanish.
+  projector, a presentation mode (F10) that makes everything bigger, a dark "Chalkboard" and a
+  light "Notebook" theme, and English and Spanish.
+- **Assignments in and out:** export a project as a `.zip` to hand it in, open `.zip` files and
+  Code::Blocks projects, and link precompiled `.o`/`.a` files a teacher hands out.
 - **Updates itself:** cbit tells you when there's a new version and installs it if you agree.
 - **Windows includes everything:** the installer comes with GCC (C and C++) and clangd.
 - **Your compiler, if you prefer:** cbit uses the recommended one on its own, and lists any other

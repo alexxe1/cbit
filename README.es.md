@@ -20,8 +20,14 @@ Libre y de código abierto.
   en una consola de verdad.
 - **Ayuda mientras escribes** (con clangd): autocompletado, documentación de las funciones, errores
   en vivo e ir a la definición (F12).
+- **Depurador** (gdb): puntos de interrupción, paso a paso, y las variables locales y la pila de
+  llamadas en un panel.
 - **Pensado para el aula:** fuentes que distinguen `l`, `1` e `I` y se leen bien en un proyector,
-  un tema oscuro "Chalkboard" (pizarrón) y uno claro "Notebook" (cuaderno), en español e inglés.
+  un modo presentación (F10) que agranda todo, un tema oscuro "Chalkboard" (pizarrón) y uno claro
+  "Notebook" (cuaderno), en español e inglés.
+- **Trabajos prácticos de ida y vuelta:** exporta un proyecto como `.zip` para entregarlo, abre
+  archivos `.zip` y proyectos de Code::Blocks, y enlaza los `.o`/`.a` precompilados que da un
+  docente.
 - **Se actualiza solo:** cbit avisa cuando hay una versión nueva y la instala si aceptas.
 - **En Windows viene todo incluido:** el instalador trae GCC (C y C++) y clangd.
 - **Tu compilador, si prefieres otro:** cbit usa el recomendado sin que hagas nada, y en Preferencias

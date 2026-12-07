@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- Opens Code::Blocks projects (.cbp): cbit creates its own project next to it with the same compiler options, libraries and include folders. Code::Blocks' files stay, hidden from the tree.
+- Export as .zip (project menu) packs the project without its build output, ready to hand in.
+- Open (Ctrl+O) also takes .zip files: cbit unpacks them into a folder you choose and opens the project, creating one if the archive had none.
+- Precompiled .o and .a files in the project folder are linked in, so a teacher can hand out a solution without its source.
+- Presentation mode (F10 or the toolbar button): everything gets bigger and the project tree hides, for a projector.
+
 ## 1.1.1
 
 - On Windows, closing the program's console while debugging ends the session instead of leaving it stuck.

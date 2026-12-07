@@ -80,6 +80,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.0" date="2026-12-07">
+      <description>
+        <p>Opens Code::Blocks projects, exports and imports projects as .zip files, links precompiled .o and .a files, and adds a presentation mode for projectors.</p>
+      </description>
+    </release>
     <release version="1.1.1" date="2026-12-07">
       <description>
         <p>Small fixes for the debugger on Windows.</p>
