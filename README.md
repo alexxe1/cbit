@@ -4,9 +4,8 @@
 
 <p align="center"><a href="README.es.md">Leer en español</a> · <a href="https://cbit-ide.vercel.app/">Website</a></p>
 
-A lightweight desktop IDE for learning C and C++, made to replace Code::Blocks in university courses.
-Open a file or a project, press **Run** (F9), and your program runs in its own console window or in
-a terminal inside cbit.
+A lightweight desktop IDE for learning C and C++. For programming students and teachers. Free and
+open source.
 
 ![cbit with a C project open, in the dark Chalkboard theme](docs/screenshot.png)
 

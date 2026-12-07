@@ -4,9 +4,8 @@
 
 <p align="center"><a href="README.md">Read in English</a> · <a href="https://cbit-ide.vercel.app/">Sitio web</a></p>
 
-Un entorno de desarrollo liviano para aprender C y C++, pensado para reemplazar a Code::Blocks en
-los cursos de la universidad. Abre un archivo o un proyecto, presiona **Run** (F9) y tu programa se
-ejecuta en su propia ventana de consola o en una terminal dentro de cbit.
+Un entorno de desarrollo liviano para aprender C y C++. Para estudiantes y docentes de programación.
+Libre y de código abierto.
 
 ![cbit con un proyecto de C abierto, en el tema oscuro Chalkboard](docs/screenshot.png)
 
