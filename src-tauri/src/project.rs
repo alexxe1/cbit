@@ -127,7 +127,41 @@ pub(crate) fn is_skipped(name: &str) -> bool {
     name.starts_with('.') || name == OUTPUT_DIR
 }
 
-fn list(dir: &Path, depth: usize) -> Vec<Entry> {
+/// What the tree and the build leave out: hidden files and build output, and next to a
+/// Code::Blocks project, what Code::Blocks keeps there (its build output in obj/, the .cbp itself,
+/// its .layout and .depend files). The folder can still be opened in Code::Blocks.
+pub(crate) struct Hidden {
+    codeblocks: bool,
+}
+
+impl Hidden {
+    pub(crate) fn new(root: &Path) -> Self {
+        let codeblocks = fs::read_dir(root)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|item| has_extension(&item.path(), &["cbp"]));
+        Self { codeblocks }
+    }
+
+    /// `at_root`: the entry is directly inside the project folder.
+    pub(crate) fn hides(&self, path: &Path, at_root: bool) -> bool {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if is_skipped(&name) {
+            return true;
+        }
+        self.codeblocks
+            && at_root
+            && (if path.is_dir() { name == "obj" } else { has_extension(path, &["cbp", "layout", "depend"]) })
+    }
+}
+
+pub(crate) fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .is_some_and(|e| extensions.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+fn list(dir: &Path, depth: usize, hidden: &Hidden) -> Vec<Entry> {
     let Ok(read) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -136,13 +170,13 @@ fn list(dir: &Path, depth: usize) -> Vec<Entry> {
         .filter_map(|item| {
             let name = item.file_name().to_string_lossy().into_owned();
             // The .cbit file is cbit's business; students edit settings through the app.
-            if is_skipped(&name) || name.ends_with(&format!(".{EXTENSION}")) {
+            let path = item.path();
+            if hidden.hides(&path, depth == 0) || name.ends_with(&format!(".{EXTENSION}")) {
                 return None;
             }
-            let path = item.path();
             let is_dir = path.is_dir();
             let children = if is_dir && depth < MAX_DEPTH {
-                list(&path, depth + 1)
+                list(&path, depth + 1, hidden)
             } else {
                 Vec::new()
             };
@@ -163,25 +197,46 @@ fn list(dir: &Path, depth: usize) -> Vec<Entry> {
     entries
 }
 
-/// Every .c file under `root`, as paths relative to it.
-pub(crate) fn source_files(root: &Path) -> Vec<PathBuf> {
-    fn collect(dir: &Path, root: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+/// Files under `root` that `wanted` accepts, as paths relative to it, sorted.
+fn find_files(root: &Path, wanted: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+    fn collect(
+        dir: &Path,
+        root: &Path,
+        depth: usize,
+        hidden: &Hidden,
+        wanted: &dyn Fn(&Path) -> bool,
+        out: &mut Vec<PathBuf>,
+    ) {
         let Ok(read) = fs::read_dir(dir) else { return };
         for item in read.filter_map(Result::ok) {
             let path = item.path();
-            if is_skipped(&item.file_name().to_string_lossy()) {
+            if hidden.hides(&path, depth == 0) {
                 continue;
             }
             if path.is_dir() && depth < MAX_DEPTH {
-                collect(&path, root, depth + 1, out);
-            } else if build::Language::of(&path).is_some() {
+                collect(&path, root, depth + 1, hidden, wanted, out);
+            } else if wanted(&path) {
                 out.push(path.strip_prefix(root).unwrap_or(&path).to_path_buf());
             }
         }
     }
     let mut files = Vec::new();
-    collect(root, root, 0, &mut files);
+    collect(root, root, 0, &Hidden::new(root), &wanted, &mut files);
     files.sort();
+    files
+}
+
+/// Every .c and .cpp file in the project.
+pub(crate) fn source_files(root: &Path) -> Vec<PathBuf> {
+    find_files(root, |path| build::Language::of(path).is_some())
+}
+
+/// Already compiled code in the project folder, linked in as is: .o objects first, then .a
+/// libraries, which must come after the code that uses them. Teachers hand these out with a .h to
+/// hide their solution.
+fn precompiled_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = find_files(root, |path| has_extension(path, &["o"]));
+    files.extend(find_files(root, |path| has_extension(path, &["a"])));
     files
 }
 
@@ -267,11 +322,14 @@ fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
     let mut flags = compile_flags(&project.build);
     flags.push("-fdiagnostics-color=never".into());
     let libs: Vec<String> = project.build.libs.iter().map(|lib| format!("-l{lib}")).collect();
+    let precompiled: Vec<String> =
+        precompiled_files(&root).iter().map(|file| file.to_string_lossy().into_owned()).collect();
 
-    // Objects built with other flags can't be reused.
+    // Objects built with other flags can't be reused. The precompiled files are listed too, so
+    // adding or removing one relinks.
     let obj_dir = Path::new(OUTPUT_DIR).join("obj");
     let settings_file = root.join(&obj_dir).join("settings");
-    let settings = format!("{}\n{}", flags.join(" "), libs.join(" "));
+    let settings = format!("{}\n{}\n{}", flags.join(" "), libs.join(" "), precompiled.join(" "));
     if clean || fs::read_to_string(&settings_file).ok().as_deref() != Some(settings.as_str()) {
         let _ = fs::remove_dir_all(root.join(&obj_dir));
     }
@@ -313,13 +371,14 @@ fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
     let output = build::with_exe_extension(Path::new(OUTPUT_DIR).join(&project.name));
     let executable = root.join(&output);
     let compiled_ok = runs.iter().all(|run| run.success);
-    let newest_object = objects.iter().filter_map(|o| modified(&root.join(o))).max();
+    let newest_object = objects.iter().chain(&precompiled).filter_map(|o| modified(&root.join(o))).max();
     let needs_link = !runs.is_empty() || modified(&executable) < newest_object;
     if compiled_ok && needs_link {
         // g++ links in the C++ standard library; plain C programs don't need it.
         let has_cpp = sources.iter().any(|source| build::Language::of(source) == Some(build::Language::Cpp));
         let linker = if has_cpp { build::Language::Cpp } else { build::Language::C };
         let mut args = objects;
+        args.extend(precompiled);
         args.push("-o".into());
         args.push(output.to_string_lossy().into_owned());
         // Some flags matter to the linker too: -fsanitize=address links in its runtime, -pthread
@@ -514,7 +573,8 @@ pub fn open_project(file: String) -> Result<Project, String> {
 
 #[tauri::command]
 pub fn list_project_files(root: String) -> Vec<Entry> {
-    list(Path::new(&root), 0)
+    let root = Path::new(&root);
+    list(root, 0, &Hidden::new(root))
 }
 
 #[tauri::command]
@@ -537,6 +597,60 @@ mod tests {
         assert!(!is_valid_name("../escape"));
         assert!(!is_valid_name(".hidden"));
         assert!(!is_valid_name("with\"quote"));
+    }
+
+    #[test]
+    fn codeblocks_files_are_hidden_next_to_a_cbp() {
+        let root = temp_dir("codeblocks-hidden");
+        for file in ["main.c", "Fecha.layout", "Fecha.depend", "notes.txt"] {
+            fs::write(root.join(file), "").unwrap();
+        }
+        fs::create_dir_all(root.join("obj/Debug")).unwrap();
+        fs::create_dir_all(root.join("src/obj")).unwrap();
+        let names = |root: &Path| -> Vec<String> {
+            list(root, 0, &Hidden::new(root)).into_iter().map(|e| e.name).collect()
+        };
+        // Without a .cbp, nothing is Code::Blocks'.
+        assert_eq!(names(&root), ["obj", "src", "Fecha.depend", "Fecha.layout", "main.c", "notes.txt"]);
+
+        fs::write(root.join("Fecha.cbp"), "").unwrap();
+        assert_eq!(names(&root), ["src", "main.c", "notes.txt"]);
+        assert_eq!(list(&root, 0, &Hidden::new(&root))[0].children[0].name, "obj");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn precompiled_objects_and_libraries_are_linked() {
+        if !has_gcc() {
+            return;
+        }
+        let parent = temp_dir("precompiled");
+        let project = create(&parent, "parcial", build::Language::C).unwrap();
+        let root = parent.join("parcial");
+        // What a teacher hands out: a header and the compiled solution, without its source.
+        fs::write(root.join("profe.h"), "int check(int x);\nint twice(int x);\n").unwrap();
+        fs::write(root.join("check.c"), "int check(int x) { return x * 2; }").unwrap();
+        fs::write(root.join("twice.c"), "int twice(int x) { return x + x; }").unwrap();
+        for name in ["check", "twice"] {
+            let args = ["-c".into(), format!("{name}.c"), "-o".into(), format!("{name}.o")];
+            assert!(build::gcc(&root, build::Language::C, &args).unwrap().success);
+            fs::remove_file(root.join(format!("{name}.c"))).unwrap();
+        }
+        let archive = std::process::Command::new("ar").args(["rcs", "libtwice.a", "twice.o"]).current_dir(&root).status();
+        if !archive.is_ok_and(|status| status.success()) {
+            fs::remove_dir_all(parent).unwrap();
+            return;
+        }
+        fs::remove_file(root.join("twice.o")).unwrap();
+        fs::write(
+            root.join("main.c"),
+            "#include \"profe.h\"\nint main(void) { return check(3) == twice(3) ? 0 : 1; }\n",
+        )
+        .unwrap();
+
+        let result = compile(Path::new(&project.file), false).unwrap();
+        assert!(result.success, "{}", result.output);
+        fs::remove_dir_all(parent).unwrap();
     }
 
     #[test]
@@ -571,7 +685,7 @@ mod tests {
         fs::write(root.join("tp1.cbit"), "").unwrap();
         fs::write(root.join("src/lista.c"), "").unwrap();
 
-        let names: Vec<_> = list(&root, 0).into_iter().map(|e| e.name).collect();
+        let names: Vec<_> = list(&root, 0, &Hidden::new(&root)).into_iter().map(|e| e.name).collect();
         assert_eq!(names, vec!["src", "main.c"]);
         fs::remove_dir_all(root).unwrap();
     }

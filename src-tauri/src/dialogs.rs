@@ -33,6 +33,11 @@ pub struct PickOptions {
     default_path: Option<String>,
     #[serde(default)]
     filters: Vec<Filter>,
+    /// Replaces the default "Open"/"Select Folder" title, to say what the folder is for.
+    title: Option<String>,
+    /// The accept button's text. Only the GTK dialog lets cbit change it.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    accept_label: Option<String>,
 }
 
 /// The chosen paths; empty if the user cancelled.
@@ -71,7 +76,9 @@ async fn pick(window: WebviewWindow, options: PickOptions) -> Result<Vec<PathBuf
                 PickKind::Folder => (FileChooserAction::SelectFolder, "Select Folder"),
                 PickKind::Save => (FileChooserAction::Save, "Save As"),
             };
-            let dialog = FileChooserNative::new(Some(title), parent.as_ref(), action, None, None);
+            let title = options.title.as_deref().unwrap_or(title);
+            let accept = options.accept_label.as_deref();
+            let dialog = FileChooserNative::new(Some(title), parent.as_ref(), action, accept, None);
             dialog.set_modal(true);
             dialog.set_select_multiple(options.multiple);
             dialog.set_do_overwrite_confirmation(true);
@@ -106,6 +113,9 @@ async fn pick(window: WebviewWindow, options: PickOptions) -> Result<Vec<PathBuf
     use tauri_plugin_dialog::DialogExt;
 
     let mut dialog = window.dialog().file().set_parent(&window);
+    if let Some(title) = &options.title {
+        dialog = dialog.set_title(title);
+    }
     let (folder, name) = start_location(&options);
     if let Some(folder) = folder {
         dialog = dialog.set_directory(folder);

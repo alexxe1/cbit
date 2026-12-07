@@ -43,7 +43,7 @@ fn language_of(root: &Path) -> Language {
 }
 
 /// The folder goes in the archive under its own name, so unpacking it gives back one folder.
-/// Build output and hidden files stay out, like in the tree.
+/// What the tree hides stays out, except the .cbp: a teacher may open the folder in Code::Blocks.
 fn export(root: &Path, dest: &Path) -> Result<(), String> {
     let folder = root.file_name().ok_or("invalid-project")?.to_string_lossy().into_owned();
     let partial = dest.with_extension("zip.partial");
@@ -51,7 +51,8 @@ fn export(root: &Path, dest: &Path) -> Result<(), String> {
 
     let mut zip = zip::ZipWriter::new(File::create(&partial).map_err(|e| e.to_string())?);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let added = add_folder(&mut zip, root, &folder, &skip, options, 0).and_then(|()| zip.finish().map(drop).map_err(io::Error::other));
+    let hidden = project::Hidden::new(root);
+    let added = add_folder(&mut zip, root, &folder, &skip, &hidden, options, 0).and_then(|()| zip.finish().map(drop).map_err(io::Error::other));
     if let Err(error) = added {
         let _ = fs::remove_file(&partial);
         return Err(error.to_string());
@@ -66,6 +67,7 @@ fn add_folder(
     dir: &Path,
     prefix: &str,
     skip: &Skip,
+    hidden: &project::Hidden,
     options: SimpleFileOptions,
     depth: usize,
 ) -> io::Result<()> {
@@ -75,7 +77,8 @@ fn add_folder(
     for item in items {
         let name = item.file_name();
         let name_text = name.to_string_lossy();
-        if project::is_skipped(&name_text) {
+        let path = item.path();
+        if hidden.hides(&path, depth == 0) && !project::has_extension(&path, &["cbp"]) {
             continue;
         }
         // The archive itself, when it's being saved inside the project.
@@ -85,10 +88,9 @@ fn add_folder(
         if is_output {
             continue;
         }
-        let path = item.path();
         let inner = format!("{prefix}/{name_text}");
         if path.is_dir() && depth < MAX_DEPTH {
-            add_folder(zip, &path, &inner, skip, options, depth + 1)?;
+            add_folder(zip, &path, &inner, skip, hidden, options, depth + 1)?;
         } else if path.is_file() {
             zip.start_file(inner, options).map_err(io::Error::other)?;
             io::copy(&mut File::open(&path)?, zip)?;
@@ -451,6 +453,26 @@ mod tests {
         fs::write(&cbit, "name = \"edited\"").unwrap();
         assert_eq!(import_codeblocks(&cbp).unwrap(), cbit);
         assert_eq!(fs::read_to_string(&cbit).unwrap(), "name = \"edited\"");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn exporting_a_codeblocks_folder_leaves_its_build_output_out() {
+        let dir = temp_dir("export-codeblocks");
+        let root = dir.join("listas");
+        fs::create_dir_all(root.join("obj/Debug")).unwrap();
+        fs::write(root.join("obj/Debug/main.o"), "").unwrap();
+        fs::write(root.join("listas.cbp"), CBP).unwrap();
+        fs::write(root.join("listas.layout"), "").unwrap();
+        fs::write(root.join("main.c"), "").unwrap();
+        let dest = dir.join("listas.zip");
+        export(&root, &dest).unwrap();
+
+        let mut archive = zip::ZipArchive::new(File::open(&dest).unwrap()).unwrap();
+        let mut names: Vec<String> =
+            (0..archive.len()).map(|i| archive.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["listas/", "listas/listas.cbp", "listas/main.c"]);
         fs::remove_dir_all(dir).unwrap();
     }
 

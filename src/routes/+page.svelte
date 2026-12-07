@@ -1,6 +1,8 @@
 <script lang="ts">
   import Toolbar from "$lib/components/Toolbar.svelte";
   import { presentation } from "$lib/presentation.svelte";
+  import NoticeToast from "$lib/components/NoticeToast.svelte";
+  import ImportDialog from "$lib/components/ImportDialog.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import EditorArea from "$lib/components/EditorArea.svelte";
   import { compilers } from "$lib/build/compilers.svelte";
@@ -138,6 +140,8 @@
 <PreferencesDialog />
 <ProjectSettingsDialog />
 <UpdateToast />
+<NoticeToast />
+<ImportDialog />
 
 <style>
   .app {

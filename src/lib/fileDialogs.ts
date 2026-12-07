@@ -7,6 +7,8 @@ type PickOptions = {
   multiple?: boolean;
   defaultPath?: string;
   filters?: FileFilter[];
+  title?: string;
+  acceptLabel?: string;
 };
 
 /** Instead of the dialog plugin, so the dialog stays in front of cbit (see dialogs.rs). */
@@ -18,8 +20,11 @@ export async function pickFiles(options: { multiple?: boolean; filters?: FileFil
   return pick({ kind: "open", ...options });
 }
 
-export async function pickFolder(defaultPath?: string): Promise<string | null> {
-  return (await pick({ kind: "folder", defaultPath }))[0] ?? null;
+export async function pickFolder(
+  defaultPath?: string,
+  labels: { title?: string; acceptLabel?: string } = {},
+): Promise<string | null> {
+  return (await pick({ kind: "folder", defaultPath, ...labels }))[0] ?? null;
 }
 
 export async function pickSavePath(defaultPath: string, filters: FileFilter[]): Promise<string | null> {

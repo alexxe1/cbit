@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { message } from "@tauri-apps/plugin-dialog";
 import { pickFiles, pickFolder, pickSavePath } from "$lib/fileDialogs";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { notice } from "$lib/notice.svelte";
+import { importDialog } from "./importDialog.svelte";
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
@@ -94,7 +96,9 @@ class ProjectState {
     try {
       let file: string;
       if (lower.endsWith(".zip")) {
-        const parent = await pickFolder(parentDir(path));
+        const t = i18n.t.dialogs;
+        if (!(await importDialog.ask(baseName(path)))) return;
+        const parent = await pickFolder(parentDir(path), { title: t.importFolderTitle, acceptLabel: t.saveHere });
         if (!parent) return;
         file = await invoke<string>("import_zip_project", { archive: path, parent });
       } else {
@@ -125,12 +129,10 @@ class ProjectState {
       await showError(format(t.exportError, { name: current.name }), error);
       return;
     }
-    const answer = await message(format(t.exported, { name: baseName(dest) }), {
-      title: "cbit",
-      kind: "info",
-      buttons: { ok: i18n.t.sidebar.showInFileManager, cancel: t.close },
+    notice.show(format(t.exported, { name: baseName(dest) }), {
+      label: t.showInFolder,
+      run: () => revealItemInDir(dest),
     });
-    if (answer === i18n.t.sidebar.showInFileManager) await revealItemInDir(dest);
   }
 
   /**
