@@ -156,6 +156,7 @@ export const en = {
     runIn: "Where programs run",
     runExternal: "Separate window",
     runIntegrated: "Inside cbit",
+    debugOnWindows: "On Windows, the debugger always runs the program in a separate window.",
     about: "About cbit",
     madeBy: "Made by {author}.",
     license: "Free software under the MIT License.",

@@ -8,6 +8,8 @@
     { id: "external", label: t.runExternal },
     { id: "integrated", label: t.runIntegrated },
   ]);
+  // gdb on Windows can't use a console cbit opened, so it always opens one of its own.
+  const windows = /Windows/.test(navigator.userAgent);
 </script>
 
 <div class="grid" role="radiogroup" aria-label={t.runIn}>
@@ -33,6 +35,9 @@
     </label>
   {/each}
 </div>
+{#if windows && settings.values.runIn === "integrated"}
+  <p class="note">{t.debugOnWindows}</p>
+{/if}
 
 <style>
   .grid {
@@ -78,6 +83,11 @@
     color: var(--text);
     background: var(--bg);
     border-top: 1px solid var(--border);
+  }
+
+  .note {
+    margin: 8px 0 0;
+    color: var(--text-muted);
   }
 
   .keyword {

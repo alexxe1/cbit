@@ -155,6 +155,7 @@ export const es: Translation = {
     compilerMissing: "No se encontró: probablemente se desinstaló, así que cbit usa el automático.",
     runIn: "Dónde se ejecutan los programas",
     runExternal: "Ventana aparte",
+    debugOnWindows: "En Windows, el depurador siempre ejecuta el programa en una ventana aparte.",
     runIntegrated: "Dentro de cbit",
     about: "Acerca de cbit",
     madeBy: "Hecho por {author}.",
