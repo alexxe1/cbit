@@ -355,7 +355,8 @@ pub async fn debug_start(app: AppHandle, state: State<'_, DebuggerState>, id: u6
     let session = Session::start(
         id,
         &gdb,
-        Some(Path::new(&dir)),
+        // gdb starts the program in its own working folder.
+        Some(&crate::project::working_dir(Path::new(&dir))),
         move |record| {
             let _ = emitter.emit(RECORD_EVENT, RecordEvent { id, record });
         },

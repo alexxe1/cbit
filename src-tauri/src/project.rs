@@ -123,6 +123,23 @@ fn describe(file: &Path, root: &Path, name: String) -> Project {
     }
 }
 
+/// Where a program runs, given the folder its executable is in. A project's program is built into
+/// bin/ but runs from the project folder, like in Code::Blocks: fopen("datos.txt") finds the
+/// files the student sees in the tree, and the files it creates show up there.
+pub fn working_dir(program_dir: &Path) -> PathBuf {
+    let project_root = program_dir
+        .parent()
+        .filter(|_| program_dir.file_name().is_some_and(|name| name == OUTPUT_DIR))
+        .filter(|root| {
+            fs::read_dir(root)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .any(|item| has_extension(&item.path(), &[EXTENSION]))
+        });
+    project_root.unwrap_or(program_dir).to_path_buf()
+}
+
 pub(crate) fn is_skipped(name: &str) -> bool {
     name.starts_with('.') || name == OUTPUT_DIR
 }
@@ -650,6 +667,19 @@ mod tests {
 
         let result = compile(Path::new(&project.file), false).unwrap();
         assert!(result.success, "{}", result.output);
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn projects_run_from_their_own_folder() {
+        let parent = temp_dir("working-dir");
+        create(&parent, "tp1", build::Language::C).unwrap();
+        let root = parent.join("tp1");
+        assert_eq!(working_dir(&root.join(OUTPUT_DIR)), root);
+        // A single file's program runs next to it, even in a folder that happens to be called bin.
+        fs::create_dir_all(parent.join("loose/bin")).unwrap();
+        assert_eq!(working_dir(&parent.join("loose/bin")), parent.join("loose/bin"));
+        assert_eq!(working_dir(&parent), parent);
         fs::remove_dir_all(parent).unwrap();
     }
 

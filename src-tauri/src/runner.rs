@@ -43,7 +43,7 @@ pub fn run(args: &[String]) -> i32 {
     let program = Path::new(program);
     let mut command = Command::new(program);
     if let Some(dir) = program.parent() {
-        command.current_dir(dir); // so fopen("datos.txt") finds files next to the program
+        command.current_dir(crate::project::working_dir(dir));
     }
 
     let started = Instant::now();

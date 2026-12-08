@@ -147,7 +147,7 @@ where
     let program = Path::new(executable);
     let mut command = CommandBuilder::new(program);
     if let Some(dir) = program.parent() {
-        command.cwd(dir); // so fopen("datos.txt") finds files next to the program
+        command.cwd(crate::project::working_dir(dir));
     }
     command.env("TERM", "xterm-256color");
     if let Some(path) = crate::toolchain::path_with_chosen() {
