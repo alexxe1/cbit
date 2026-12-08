@@ -215,7 +215,7 @@ fn list(dir: &Path, depth: usize, hidden: &Hidden) -> Vec<Entry> {
 }
 
 /// Files under `root` that `wanted` accepts, as paths relative to it, sorted.
-fn find_files(root: &Path, wanted: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+pub(crate) fn find_files(root: &Path, wanted: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
     fn collect(
         dir: &Path,
         root: &Path,
@@ -331,6 +331,7 @@ fn compile_flags(build: &BuildSettings) -> Vec<String> {
 fn compile(file: &Path, clean: bool) -> Result<BuildResult, String> {
     let started = Instant::now();
     let (project, root) = load(file)?;
+    crate::import::sync_codeblocks(&root);
     let sources = source_files(&root);
     if sources.is_empty() {
         return Err("no-sources".into());
@@ -591,6 +592,8 @@ pub fn open_project(file: String) -> Result<Project, String> {
 #[tauri::command]
 pub fn list_project_files(root: String) -> Vec<Entry> {
     let root = Path::new(&root);
+    // The tree refreshes after every change to the folder: a good moment to update the .cbp.
+    crate::import::sync_codeblocks(root);
     list(root, 0, &Hidden::new(root))
 }
 

@@ -289,6 +289,91 @@ fn import_codeblocks(cbp: &Path) -> Result<PathBuf, String> {
     Ok(file)
 }
 
+/// Files Code::Blocks lists in a project: what it compiles and the headers it shows.
+const CODEBLOCKS_UNITS: [&str; 7] = ["c", "cpp", "cc", "cxx", "h", "hpp", "hh"];
+
+/// Code::Blocks only builds the files its .cbp lists, while cbit builds the whole folder. So a
+/// file created in cbit is added to the list, and a deleted one removed, and the project still
+/// builds in Code::Blocks (where the TP is defended or the exam taken). Files outside the folder
+/// and other entries are left alone. Writes only when something changed.
+pub fn sync_codeblocks(root: &Path) {
+    let Some(cbp) = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|item| item.path())
+        .filter(|path| path.is_file() && project::has_extension(path, &["cbp"]))
+        .min()
+    else {
+        return;
+    };
+    let Ok(text) = fs::read_to_string(&cbp) else { return };
+    let files: Vec<String> = project::find_files(root, |path| project::has_extension(path, &CODEBLOCKS_UNITS))
+        .iter()
+        .map(|file| file.to_string_lossy().replace('\\', "/"))
+        .collect();
+    if let Some(updated) = updated_units(&text, &files, root) {
+        let _ = fs::write(&cbp, updated);
+    }
+}
+
+/// The .cbp text with its <Unit> list matching `files`, or None if it already does.
+fn updated_units(text: &str, files: &[String], root: &Path) -> Option<String> {
+    // roxmltree's positions are in the text without the byte order mark Code::Blocks may write.
+    let (bom, body) = match text.strip_prefix('\u{feff}') {
+        Some(body) => ("\u{feff}", body),
+        None => ("", text),
+    };
+    let doc = roxmltree::Document::parse(body).ok()?;
+    let project_node = doc.descendants().find(|n| n.has_tag_name("Project"))?;
+    let units: Vec<_> = project_node.children().filter(|n| n.has_tag_name("Unit")).collect();
+    // Code::Blocks on Windows may write "tda\lista.c", and there names ignore case.
+    let unit_name = |unit: &roxmltree::Node| unit.attribute("filename").map(|name| name.replace('\\', "/"));
+    let same = |a: &str, b: &str| if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b };
+    let listed = |file: &str| units.iter().any(|unit| unit_name(unit).is_some_and(|name| same(&name, file)));
+
+    let gone: Vec<_> = units
+        .iter()
+        .filter(|unit| {
+            let Some(name) = unit_name(unit) else { return false };
+            let inside = !name.starts_with('/') && !name.contains(':') && !name.split('/').any(|part| part == "..");
+            inside && project::has_extension(Path::new(&name), &CODEBLOCKS_UNITS) && !root.join(&name).exists()
+        })
+        .collect();
+    let new: Vec<&String> = files.iter().filter(|file| !listed(file)).collect();
+    if gone.is_empty() && new.is_empty() {
+        return None;
+    }
+
+    let newline = if body.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut result = body.to_string();
+    // Back to front, so the earlier positions stay valid. A unit alone on its line takes the line.
+    for unit in gone.iter().rev() {
+        let range = unit.range();
+        let line_start = result[..range.start].rfind('\n').map_or(0, |i| i + 1);
+        let line_end = result[range.end..].find('\n').map_or(result.len(), |i| range.end + i + 1);
+        let alone = result[line_start..range.start].trim().is_empty() && result[range.end..line_end].trim().is_empty();
+        result.replace_range(if alone { line_start..line_end } else { range }, "");
+    }
+
+    let added: String = new
+        .iter()
+        .map(|file| {
+            let escaped = file.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+            if Language::of(Path::new(file.as_str())) == Some(Language::C) {
+                format!("\t\t<Unit filename=\"{escaped}\">{newline}\t\t\t<Option compilerVar=\"CC\" />{newline}\t\t</Unit>{newline}")
+            } else {
+                format!("\t\t<Unit filename=\"{escaped}\" />{newline}")
+            }
+        })
+        .collect();
+    // Before the extensions and the closing tag, where Code::Blocks keeps its units.
+    let at = ["<Extensions", "</Project>"].iter().find_map(|tag| result.find(tag))?;
+    let at = result[..at].rfind('\n').map_or(at, |i| i + 1);
+    result.insert_str(at, &added);
+    Some(format!("{bom}{result}"))
+}
+
 fn path_text(path: PathBuf) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -474,6 +559,50 @@ mod tests {
         names.sort();
         assert_eq!(names, ["listas/", "listas/listas.cbp", "listas/main.c"]);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_cbp_follows_the_files_in_the_folder() {
+        let dir = temp_dir("codeblocks-sync");
+        let cbp = dir.join("listas.cbp");
+        let windows_style = CBP.replace("<Unit filename=\"main.c\">", "<Unit filename=\"tda\\lista.h\" />\n\t\t<Unit filename=\"main.c\">");
+        fs::write(&cbp, format!("\u{feff}{}", windows_style.replace('\n', "\r\n"))).unwrap();
+        fs::write(dir.join("main.c"), "").unwrap();
+        fs::create_dir_all(dir.join("tda")).unwrap();
+        fs::write(dir.join("tda/lista.c"), "").unwrap();
+        fs::write(dir.join("tda/lista.h"), "").unwrap();
+        fs::create_dir_all(dir.join("obj/Debug")).unwrap();
+        fs::write(dir.join("obj/Debug/old.c"), "").unwrap();
+
+        sync_codeblocks(&dir);
+        let text = fs::read_to_string(&cbp).unwrap();
+        assert!(text.contains("\t\t<Unit filename=\"tda/lista.c\">\r\n\t\t\t<Option compilerVar=\"CC\" />\r\n\t\t</Unit>\r\n"), "{text}");
+        assert!(text.starts_with('\u{feff}'));
+        assert!(text.contains("<Unit filename=\"tda\\lista.h\" />") && !text.contains("\"tda/lista.h\""), "{text}");
+        assert!(!text.contains("old.c"), "Code::Blocks' build output is not a source: {text}");
+        assert_eq!(text.matches("filename=\"main.c\"").count(), 1);
+        assert!(roxmltree::Document::parse(text.trim_start_matches('\u{feff}')).is_ok());
+
+        // Nothing changed: the file isn't rewritten.
+        let before = fs::metadata(&cbp).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        sync_codeblocks(&dir);
+        assert_eq!(fs::metadata(&cbp).unwrap().modified().unwrap(), before);
+
+        // Deleted in cbit: gone from the list too, with its whole entry.
+        fs::remove_file(dir.join("main.c")).unwrap();
+        sync_codeblocks(&dir);
+        let text = fs::read_to_string(&cbp).unwrap();
+        assert!(!text.contains("main.c") && !text.contains("\r\n\r\n\t\t<Unit"), "{text}");
+        assert!(text.contains("tda/lista.c"));
+        assert!(roxmltree::Document::parse(text.trim_start_matches('\u{feff}')).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn units_outside_the_folder_stay_listed() {
+        let text = "<CodeBlocks_project_file><Project>\n\t\t<Unit filename=\"../common/util.c\" />\n\t</Project></CodeBlocks_project_file>";
+        assert_eq!(updated_units(text, &[], Path::new("/nowhere")), None);
     }
 
     #[test]

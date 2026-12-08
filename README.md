@@ -24,7 +24,7 @@ open source.
   projector, a presentation mode (F10) that makes everything bigger, a dark "Chalkboard" and a
   light "Notebook" theme, and English and Spanish.
 - **Assignments in and out:** export a project as a `.zip` to hand it in, open `.zip` files and
-  Code::Blocks projects, and link precompiled `.o`/`.a` files a teacher hands out.
+  Code::Blocks projects (kept up to date, so they still build in Code::Blocks), and link precompiled `.o`/`.a` files a teacher hands out.
 - **Updates itself:** cbit tells you when there's a new version and installs it if you agree.
 - **Windows includes everything:** the installer comes with GCC (C and C++) and clangd.
 - **Your compiler, if you prefer:** cbit uses the recommended one on its own, and lists any other

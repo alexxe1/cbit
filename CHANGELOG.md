@@ -3,6 +3,7 @@
 ## 1.2.1
 
 - A project's program runs from the project folder, as in Code::Blocks: fopen("datos.txt") finds the files you see in the tree, and the files it creates show up there (before, it ran inside bin/). Also when debugging.
+- Next to a Code::Blocks project, files created, renamed or deleted in cbit are added to or removed from the .cbp, so the project still builds in Code::Blocks.
 
 ## 1.2.0
 

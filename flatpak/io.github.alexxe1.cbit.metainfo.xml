@@ -82,7 +82,7 @@
   <releases>
     <release version="1.2.1" date="2026-12-08">
       <description>
-        <p>A project's program runs from the project folder, so it finds the files next to its code.</p>
+        <p>A project's program runs from the project folder, so it finds the files next to its code. Code::Blocks projects keep their file list up to date.</p>
       </description>
     </release>
     <release version="1.2.0" date="2026-12-07">
