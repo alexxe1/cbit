@@ -80,6 +80,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.2" date="2026-12-08">
+      <description>
+        <p>New C projects use the C standard chosen in Preferences, C99 by default. Debugging without breakpoints can start paused at main.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-08">
       <description>
         <p>A project's program runs from the project folder, so it finds the files next to its code. Code::Blocks projects keep their file list up to date.</p>

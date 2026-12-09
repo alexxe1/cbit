@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- New C projects and files outside a project use the C standard chosen in Preferences > Compiler, C99 by default (the compiler's own default is C23, where code like typedef enum {false, true} bool; no longer builds). Each project keeps its own in Project settings.
+- Debugging with no breakpoints asks first, and can start paused at the first line of main instead of running the program to the end.
+
 ## 1.2.1
 
 - A project's program runs from the project folder, as in Code::Blocks: fopen("datos.txt") finds the files you see in the tree, and the files it creates show up there (before, it ran inside bin/). Also when debugging.
