@@ -111,7 +111,7 @@ fn single_top_folder(entries: &[(PathBuf, bool, usize)]) -> Option<PathBuf> {
 
 /// Unpacks into a new folder inside `parent` and returns the project's .cbit file, creating one
 /// if the archive had none (a folder of .c files, or a Code::Blocks project).
-fn import_zip(archive_path: &Path, parent: &Path) -> Result<PathBuf, String> {
+fn import_zip(archive_path: &Path, parent: &Path, c_standard: &str) -> Result<PathBuf, String> {
     let file = File::open(archive_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| "invalid-archive")?;
 
@@ -156,11 +156,11 @@ fn import_zip(archive_path: &Path, parent: &Path) -> Result<PathBuf, String> {
         unpacked.map_err(|e| e.to_string())?;
     }
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-    project_file_in(&root, &name)
+    project_file_in(&root, &name, c_standard)
 }
 
 /// The folder's .cbit file; otherwise one made from its Code::Blocks project, or a new one.
-fn project_file_in(root: &Path, name: &str) -> Result<PathBuf, String> {
+fn project_file_in(root: &Path, name: &str, c_standard: &str) -> Result<PathBuf, String> {
     let files_with = |extension: &str| -> Vec<PathBuf> {
         let mut found: Vec<PathBuf> = fs::read_dir(root)
             .into_iter()
@@ -179,7 +179,7 @@ fn project_file_in(root: &Path, name: &str) -> Result<PathBuf, String> {
         return import_codeblocks(&cbp);
     }
     let file = root.join(format!("{name}.{EXTENSION}"));
-    fs::write(&file, project::project_file_contents(name, language_of(root))).map_err(|e| e.to_string())?;
+    fs::write(&file, project::project_file_contents(name, language_of(root), c_standard)).map_err(|e| e.to_string())?;
     Ok(file)
 }
 
@@ -281,7 +281,7 @@ fn import_codeblocks(cbp: &Path) -> Result<PathBuf, String> {
         return Ok(file);
     }
     let settings = codeblocks_settings(project_node, name.clone());
-    fs::write(&file, project::project_file_contents(&name, language_of(root))).map_err(|e| e.to_string())?;
+    fs::write(&file, project::project_file_contents(&name, language_of(root), "")).map_err(|e| e.to_string())?;
     if let Err(error) = project::save_settings(&file, &settings) {
         let _ = fs::remove_file(&file);
         return Err(error);
@@ -390,8 +390,10 @@ pub async fn export_project(file: String, dest: String) -> Result<(), String> {
 
 /// Returns the .cbit file to open.
 #[tauri::command]
-pub async fn import_zip_project(archive: String, parent: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || import_zip(Path::new(&archive), Path::new(&parent)).map(path_text))
+pub async fn import_zip_project(archive: String, parent: String, c_standard: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        import_zip(Path::new(&archive), Path::new(&parent), &c_standard).map(path_text)
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -428,7 +430,7 @@ mod tests {
     #[test]
     fn export_then_import_gives_back_the_project() {
         let dir = temp_dir("zip-roundtrip");
-        project::create_project(dir.to_string_lossy().into(), "tp1".into(), false).unwrap();
+        project::create_project(dir.to_string_lossy().into(), "tp1".into(), false, String::new()).unwrap();
         let root = dir.join("tp1");
         fs::create_dir_all(root.join("bin/obj")).unwrap();
         fs::write(root.join("bin/tp1"), "binary").unwrap();
@@ -450,11 +452,11 @@ mod tests {
 
         let unpacked = dir.join("unpacked");
         fs::create_dir_all(&unpacked).unwrap();
-        let cbit = import_zip(&dest, &unpacked).unwrap();
+        let cbit = import_zip(&dest, &unpacked, "").unwrap();
         assert_eq!(cbit, unpacked.join("tp1/tp1.cbit"));
         assert!(unpacked.join("tp1/lib/list.h").is_file());
         // Importing again doesn't overwrite the first copy.
-        assert_eq!(import_zip(&dest, &unpacked).unwrap(), unpacked.join("tp1-2/tp1.cbit"));
+        assert_eq!(import_zip(&dest, &unpacked, "").unwrap(), unpacked.join("tp1-2/tp1.cbit"));
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -464,14 +466,14 @@ mod tests {
         let archive = dir.join("Ejercicio 3.zip");
         write_zip(&archive, &[("main.cpp", "int main() {}"), ("util.h", ""), ("../../evil.txt", "x")]);
 
-        let cbit = import_zip(&archive, &dir).unwrap();
+        let cbit = import_zip(&archive, &dir, "").unwrap();
         assert_eq!(cbit, dir.join("Ejercicio 3/Ejercicio 3.cbit"));
         assert!(dir.join("Ejercicio 3/main.cpp").is_file());
         assert!(!dir.join("evil.txt").exists() && !dir.parent().unwrap().join("evil.txt").exists());
         let text = fs::read_to_string(cbit).unwrap();
         assert!(text.contains("name = \"Ejercicio 3\""), "{text}");
         assert!(text.contains("pthread") && !text.contains("math.h"), "C++ template expected: {text}");
-        assert!(import_zip(&dir.join("missing.zip"), &dir).is_err());
+        assert!(import_zip(&dir.join("missing.zip"), &dir, "").is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -610,7 +612,7 @@ mod tests {
         let dir = temp_dir("zip-codeblocks");
         let archive = dir.join("entrega.zip");
         write_zip(&archive, &[("listas/listas.cbp", CBP), ("listas/main.c", "int main(void) {}")]);
-        assert_eq!(import_zip(&archive, &dir).unwrap(), dir.join("listas/TP Listas.cbit"));
+        assert_eq!(import_zip(&archive, &dir, "").unwrap(), dir.join("listas/TP Listas.cbit"));
         fs::remove_dir_all(dir).unwrap();
     }
 }

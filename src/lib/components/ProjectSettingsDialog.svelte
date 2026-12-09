@@ -10,6 +10,7 @@
   import {
     CPP_STANDARDS,
     C_STANDARDS,
+    C_STANDARD_LABELS,
     WARNING_FLAGS,
     joinFlags,
     splitFlags,
@@ -40,7 +41,6 @@
   let saving = $state(false);
 
   const warningLabels = $derived<Record<string, string>>({ "-Wall": t.wall, "-Wextra": t.wextra, "-Werror": t.werror });
-  const standardLabels: Record<string, string> = { c89: "C89 (ANSI)", c99: "C99", c11: "C11", c17: "C17" };
 
   /** Only projects with C++ (or C) files see that language's standard. */
   function hasFiles(entries: Entry[], extension: RegExp): boolean {
@@ -205,7 +205,7 @@
                   {build.defaultStandards.c ? format(t.standardDefaultIs, { standard: build.defaultStandards.c }) : t.standardDefault}
                 </option>
                 {#each C_STANDARDS as standard (standard)}
-                  <option value={standard}>{standardLabels[standard]}</option>
+                  <option value={standard}>{C_STANDARD_LABELS[standard]}</option>
                 {/each}
               </select>
             </section>

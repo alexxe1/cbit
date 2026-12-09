@@ -1,6 +1,13 @@
 export const WARNING_FLAGS = ["-Wall", "-Wextra", "-Werror"] as const;
 export type WarningFlag = (typeof WARNING_FLAGS)[number];
-export const C_STANDARDS = ["c89", "c99", "c11", "c17"] as const;
+export const C_STANDARDS = ["c89", "c99", "c11", "c17", "c23"] as const;
+export const C_STANDARD_LABELS: Record<string, string> = {
+  c89: "C89 (ANSI)",
+  c99: "C99",
+  c11: "C11",
+  c17: "C17",
+  c23: "C23",
+};
 export const CPP_STANDARDS = ["c++11", "c++14", "c++17", "c++20", "c++23"] as const;
 const DEBUG_FLAG = "-g";
 

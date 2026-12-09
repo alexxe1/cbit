@@ -160,6 +160,14 @@ class Workspace {
     });
   }
 
+  /** Includes unsaved files, which get a path when debugging builds them. */
+  hasBreakpoints(): boolean {
+    return this.documents.some((doc) => {
+      const state = this.currentState(doc.id);
+      return !!state && breakpointLines(state).length > 0;
+    });
+  }
+
   /** The path of the file whose editor state this is, if it's open. */
   pathOfState(state: EditorState): string | null {
     const doc = this.documents.find((d) => this.currentState(d.id) === state);

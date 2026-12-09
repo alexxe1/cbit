@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { load, type Store } from "@tauri-apps/plugin-store";
 import { i18n } from "$lib/i18n/i18n.svelte";
 import { themes } from "$lib/themes/themes.svelte";
+import { C_STANDARDS } from "$lib/project/compilerFlags";
 
 /** The language of new projects and files. */
 export type CodeLanguage = "c" | "cpp";
@@ -51,6 +52,8 @@ export type Settings = {
   runIn: RunIn;
   /** The C compiler to use; "" is automatic (the one that comes with cbit, or the system's gcc). */
   compiler: string;
+  /** -std for new C projects and single files; "" leaves it to gcc. */
+  cStandard: string;
 };
 
 export const FONT_SIZE = { min: 10, max: 32, default: 15 };
@@ -72,6 +75,9 @@ const DEFAULTS: Settings = {
   // The separate window is what students know from Code::Blocks.
   runIn: "external",
   compiler: "",
+  // What the courses' Code::Blocks projects use. gcc 15+ defaults to C23, where code such as
+  // `typedef enum { false, true } bool;` no longer compiles.
+  cStandard: "c99",
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
@@ -79,6 +85,7 @@ const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
   errorDisplay: ["inline", "panel", "popup"],
   codeLanguage: ["c", "cpp"],
   runIn: ["external", "integrated"],
+  cStandard: ["", ...C_STANDARDS],
 };
 
 /** Keeps a stored value only if it's valid for that setting (the file is user-editable). */

@@ -34,7 +34,7 @@ class Compilers {
   async choose(path: string) {
     await settings.set("compiler", path);
     await build.detectCompiler();
-    await languageServer.compilerChanged();
+    await languageServer.restart();
   }
 }
 

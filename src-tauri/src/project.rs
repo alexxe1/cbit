@@ -76,18 +76,23 @@ int main()
 }
 ";
 
-pub(crate) fn project_file_contents(name: &str, language: build::Language) -> String {
+pub(crate) fn project_file_contents(name: &str, language: build::Language, c_standard: &str) -> String {
     let libs = match language {
         build::Language::C => "# Libraries to link, e.g. [\"m\"] for math.h on Linux, or [\"pthread\"]",
         build::Language::Cpp => "# Libraries to link, e.g. [\"pthread\"]",
     };
+    let mut flags = build::default_flags();
+    if language == build::Language::C {
+        flags.extend(build::c_standard_flag(c_standard));
+    }
+    let flags = flags.iter().map(|flag| format!("\"{flag}\"")).collect::<Vec<_>>().join(", ");
     format!(
         "# cbit project
 name = \"{name}\"
 
 [build]
 # Options for the compiler (gcc for .c files, g++ for .cpp) and the linker
-flags = [\"-Wall\", \"-g\"]
+flags = [{flags}]
 {libs}
 libs = []
 # Extra folders searched by #include \"...\", relative to this file, e.g. [\"app\", \"lib\"]
@@ -257,7 +262,7 @@ fn precompiled_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn create(parent: &Path, name: &str, language: build::Language) -> Result<Project, String> {
+fn create(parent: &Path, name: &str, language: build::Language, c_standard: &str) -> Result<Project, String> {
     let name = name.trim();
     if !is_valid_name(name) {
         return Err("invalid-name".into());
@@ -268,7 +273,7 @@ fn create(parent: &Path, name: &str, language: build::Language) -> Result<Projec
     }
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let file = root.join(format!("{name}.{EXTENSION}"));
-    fs::write(&file, project_file_contents(name, language)).map_err(|e| e.to_string())?;
+    fs::write(&file, project_file_contents(name, language, c_standard)).map_err(|e| e.to_string())?;
     let (main, template) = match language {
         build::Language::C => ("main.c", MAIN_TEMPLATE),
         build::Language::Cpp => ("main.cpp", MAIN_TEMPLATE_CPP),
@@ -577,9 +582,9 @@ pub fn unwatch_project(state: State<WatcherState>) {
 }
 
 #[tauri::command]
-pub fn create_project(parent: String, name: String, cpp: bool) -> Result<Project, String> {
+pub fn create_project(parent: String, name: String, cpp: bool, c_standard: String) -> Result<Project, String> {
     let language = if cpp { build::Language::Cpp } else { build::Language::C };
-    create(Path::new(&parent), &name, language)
+    create(Path::new(&parent), &name, language, &c_standard)
 }
 
 #[tauri::command]
@@ -645,7 +650,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("precompiled");
-        let project = create(&parent, "parcial", build::Language::C).unwrap();
+        let project = create(&parent, "parcial", build::Language::C, "").unwrap();
         let root = parent.join("parcial");
         // What a teacher hands out: a header and the compiled solution, without its source.
         fs::write(root.join("profe.h"), "int check(int x);\nint twice(int x);\n").unwrap();
@@ -676,7 +681,7 @@ mod tests {
     #[test]
     fn projects_run_from_their_own_folder() {
         let parent = temp_dir("working-dir");
-        create(&parent, "tp1", build::Language::C).unwrap();
+        create(&parent, "tp1", build::Language::C, "").unwrap();
         let root = parent.join("tp1");
         assert_eq!(working_dir(&root.join(OUTPUT_DIR)), root);
         // A single file's program runs next to it, even in a folder that happens to be called bin.
@@ -687,9 +692,25 @@ mod tests {
     }
 
     #[test]
+    fn new_c_projects_get_the_chosen_standard() {
+        let parent = temp_dir("standard");
+        let c = create(&parent, "tp1", build::Language::C, "c99").unwrap();
+        let cpp = create(&parent, "tp2", build::Language::Cpp, "c99").unwrap();
+        let automatic = create(&parent, "tp3", build::Language::C, "").unwrap();
+        let invalid = create(&parent, "tp4", build::Language::C, "-o x").unwrap();
+
+        let flags = |project: &Project| read_project_settings(project.file.clone()).unwrap().flags;
+        assert_eq!(flags(&c), ["-Wall", "-g", "-std=c99"]);
+        assert_eq!(flags(&cpp), ["-Wall", "-g"]);
+        assert_eq!(flags(&automatic), ["-Wall", "-g"]);
+        assert_eq!(flags(&invalid), ["-Wall", "-g"]);
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
     fn create_then_open() {
         let parent = temp_dir("create");
-        let created = create(&parent, "tp1", build::Language::C).unwrap();
+        let created = create(&parent, "tp1", build::Language::C, "").unwrap();
 
         assert!(parent.join("tp1/tp1.cbit").is_file());
         assert!(parent.join("tp1/main.c").is_file());
@@ -697,7 +718,7 @@ mod tests {
         let opened = open_project(created.file.clone()).unwrap();
         assert_eq!(opened.name, "tp1");
         assert_eq!(opened.root, parent.join("tp1").to_string_lossy());
-        assert_eq!(create(&parent, "tp1", build::Language::C).unwrap_err(), "already-exists");
+        assert_eq!(create(&parent, "tp1", build::Language::C, "").unwrap_err(), "already-exists");
         fs::remove_dir_all(parent).unwrap();
     }
 
@@ -774,7 +795,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("link-flags");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let file = Path::new(&project.file);
         let settings = fs::read_to_string(file).unwrap().replace("\"-g\"]", "\"-g\", \"-fsanitize=address,undefined\"]");
         fs::write(file, settings).unwrap();
@@ -790,7 +811,7 @@ mod tests {
     fn new_projects_dont_link_extra_libraries_by_default() {
         let parent = temp_dir("default-libs");
         for (name, language) in [("tp1", build::Language::Cpp), ("tp2", build::Language::C)] {
-            let project = create(&parent, name, language).unwrap();
+            let project = create(&parent, name, language, "").unwrap();
             assert!(load(Path::new(&project.file)).unwrap().0.build.libs.is_empty());
         }
         fs::remove_dir_all(parent).unwrap();
@@ -802,7 +823,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("cpp-project");
-        let project = create(&parent, "tp1", build::Language::Cpp).unwrap();
+        let project = create(&parent, "tp1", build::Language::Cpp, "").unwrap();
         let root = PathBuf::from(&project.root);
         assert!(root.join("main.cpp").is_file() && !root.join("main.c").exists());
         let result = compile(Path::new(&project.file), false).unwrap();
@@ -816,7 +837,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("mixed");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let root = PathBuf::from(&project.root);
         let file = Path::new(&project.file);
         fs::write(root.join("doble.h"), "#ifdef __cplusplus\nextern \"C\"\n#endif\nint doble(int x);\n").unwrap();
@@ -851,7 +872,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("multi");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let root = PathBuf::from(&project.root);
         fs::create_dir_all(root.join("lib")).unwrap();
         fs::write(root.join("lib/lista.h"), "int doble(int x);\n").unwrap();
@@ -891,7 +912,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("incremental");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let root = PathBuf::from(&project.root);
         let file = Path::new(&project.file);
         fs::write(root.join("lista.h"), "int doble(int x);\n").unwrap();
@@ -926,7 +947,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("include-dirs");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let root = PathBuf::from(&project.root);
         let file = Path::new(&project.file);
         fs::create_dir_all(root.join("app")).unwrap();
@@ -948,7 +969,7 @@ mod tests {
     #[test]
     fn saving_settings_keeps_comments() {
         let parent = temp_dir("settings");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let file = Path::new(&project.file);
         let settings = ProjectSettings {
             name: "tp2".into(),
@@ -971,7 +992,7 @@ mod tests {
     #[test]
     fn settings_are_validated_before_saving() {
         let parent = temp_dir("settings-invalid");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let file = Path::new(&project.file);
         let valid = || ProjectSettings {
             name: "tp1".into(),
@@ -1009,7 +1030,7 @@ mod tests {
     #[test]
     fn compile_commands_use_the_project_flags() {
         let parent = temp_dir("ccdb");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let root = PathBuf::from(&project.root);
         fs::create_dir_all(root.join("lib")).unwrap();
         fs::write(root.join("lib/lista.c"), "").unwrap();
@@ -1031,7 +1052,7 @@ mod tests {
             return;
         }
         let parent = temp_dir("diag");
-        let project = create(&parent, "tp1", build::Language::C).unwrap();
+        let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let root = PathBuf::from(&project.root);
         fs::write(root.join("util.c"), "int f(void) { return 0 }\n").unwrap();
 

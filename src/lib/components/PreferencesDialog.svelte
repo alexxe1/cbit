@@ -16,6 +16,7 @@
   import ErrorDisplayChoice from "./settings/ErrorDisplayChoice.svelte";
   import RunChoice from "./settings/RunChoice.svelte";
   import CompilerChoice from "./settings/CompilerChoice.svelte";
+  import CStandardChoice from "./settings/CStandardChoice.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.preferences);
@@ -87,6 +88,8 @@
       {:else if preferences.section === "compiler"}
         <h3>{t.compiler}</h3>
         <CompilerChoice />
+        <h3>{t.cStandard}</h3>
+        <CStandardChoice />
       {:else if preferences.section === "run"}
         <h3>{t.runIn}</h3>
         <RunChoice />

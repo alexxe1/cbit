@@ -13,6 +13,7 @@ import { ChangeSet, type Extension, type Text, type TransactionSpec } from "@cod
 import { EditorView, ViewPlugin, keymap } from "@codemirror/view";
 import type { Diagnostic, Severity } from "./diagnostics";
 import { hoverDocumentation } from "./hover";
+import { settings } from "$lib/settings/settings.svelte";
 
 const C_LIKE = /\.(c|h|cc|cpp|cxx|c\+\+|hh|hpp|hxx)$/i;
 
@@ -209,8 +210,13 @@ class LanguageServer {
     this.status = available ? "off" : "unavailable";
   }
 
-  /** The compiler changed: clangd learns the new one's headers by starting over. */
-  async compilerChanged() {
+  /** Single files are built with the standard chosen in Preferences; clangd should agree. */
+  private cStandard(): string[] {
+    return settings.values.cStandard ? [`-std=${settings.values.cStandard}`] : [];
+  }
+
+  /** The compiler or the C standard changed: clangd learns them by starting over. */
+  async restart() {
     const running = this.client !== null;
     this.stop();
     await this.detect();
@@ -284,7 +290,7 @@ class LanguageServer {
       // Files clangd has no compile command for (headers, new files, single files) default to
       // C++; in a C project that drags C++'s standard library into completion.
       initializationOptions: {
-        fallbackFlags: this.mode === "c" ? ["-xc", ...this.fallbackFlags.c] : this.fallbackFlags.cpp,
+        fallbackFlags: this.mode === "c" ? ["-xc", ...this.cStandard(), ...this.fallbackFlags.c] : this.fallbackFlags.cpp,
       },
       extensions: [
         serverCompletion({ override: true }),

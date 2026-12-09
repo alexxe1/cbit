@@ -174,7 +174,7 @@ class Build {
 
     this.status = "building";
     try {
-      const result = await invoke<BuildResult>("build_file", { path: doc.path });
+      const result = await invoke<BuildResult>("build_file", { path: doc.path, cStandard: settings.values.cStandard });
       const dir = doc.path.slice(0, Math.max(doc.path.lastIndexOf("/"), doc.path.lastIndexOf("\\")) + 1);
       this.show(result, dir);
       return result.success ? result : null;

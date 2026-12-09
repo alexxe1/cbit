@@ -153,6 +153,8 @@ class Debugger {
       await message(text, { title: "cbit", kind: "warning" });
       return;
     }
+    const atMain = until ? false : await this.askWithoutBreakpoints();
+    if (atMain === null) return;
     if (!(await this.ensureDebugInfo())) return;
     const result = await build.buildActive();
     if (!result) return;
@@ -175,6 +177,7 @@ class Debugger {
       if (device) await this.send(`-inferior-tty-set ${quote(device)}`);
       await this.syncBreakpoints();
       if (until) await this.trySend(`-break-insert -t -f --source ${quote(until.path)} --line ${until.line}`);
+      if (atMain) await this.trySend("-break-insert -t main");
       await this.send("-exec-run");
       this.watchProgram(id, result.executable);
     } catch (error) {
@@ -188,6 +191,22 @@ class Debugger {
         kind: "error",
       });
     }
+  }
+
+  /**
+   * Without breakpoints the program would run to the end and close, which looks like nothing
+   * happened. True: stop at main; false: debug anyway; null: cancelled.
+   */
+  private async askWithoutBreakpoints(): Promise<boolean | null> {
+    if (workspace.hasBreakpoints()) return false;
+    const t = i18n.t.debug;
+    const answer = await message(t.noBreakpoints, {
+      title: "cbit",
+      kind: "info",
+      buttons: { yes: t.startAtMain, no: t.debugAnyway, cancel: i18n.t.dialogs.cancel },
+    });
+    if (answer === t.startAtMain) return true;
+    return answer === t.debugAnyway ? false : null;
   }
 
   /** Projects choose their flags; without -g gdb can't show lines or variables. */

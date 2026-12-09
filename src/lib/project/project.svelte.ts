@@ -100,7 +100,11 @@ class ProjectState {
         if (!(await importDialog.ask(baseName(path)))) return;
         const parent = await pickFolder(parentDir(path), { title: t.importFolderTitle, acceptLabel: t.saveHere });
         if (!parent) return;
-        file = await invoke<string>("import_zip_project", { archive: path, parent });
+        file = await invoke<string>("import_zip_project", {
+          archive: path,
+          parent,
+          cStandard: settings.values.cStandard,
+        });
       } else {
         file = await invoke<string>("import_codeblocks_project", { file: path });
       }
@@ -167,7 +171,7 @@ class ProjectState {
   /** Returns an error code for the wizard to show, or null on success. */
   async create(parent: string, name: string, cpp: boolean): Promise<string | null> {
     try {
-      const project = await invoke<Project>("create_project", { parent, name, cpp });
+      const project = await invoke<Project>("create_project", { parent, name, cpp, cStandard: settings.values.cStandard });
       await this.open(project.file);
       return null;
     } catch (error) {

@@ -52,6 +52,11 @@ pub fn default_flags() -> Vec<String> {
     vec!["-Wall".into(), "-g".into()]
 }
 
+/// The -std flag for a C standard chosen in Preferences; None for "" (the compiler's own).
+pub fn c_standard_flag(standard: &str) -> Option<String> {
+    ["c89", "c99", "c11", "c17", "c23"].contains(&standard).then(|| format!("-std={standard}"))
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildResult {
@@ -132,7 +137,7 @@ pub fn gcc(dir: &Path, language: Language, args: &[String]) -> Result<GccRun, St
 }
 
 /// Compiles a single C or C++ file next to itself (main.c -> main / main.exe).
-fn compile_file(source: &Path) -> Result<BuildResult, String> {
+fn compile_file(source: &Path, c_standard: &str) -> Result<BuildResult, String> {
     let language = Language::of(source).ok_or("not-a-source")?;
     let executable = with_exe_extension(source.with_extension(""));
     let mut args = vec![
@@ -141,6 +146,9 @@ fn compile_file(source: &Path) -> Result<BuildResult, String> {
         executable.to_string_lossy().into_owned(),
     ];
     args.extend(default_flags());
+    if language == Language::C {
+        args.extend(c_standard_flag(c_standard));
+    }
     args.push("-fdiagnostics-color=never".into());
     args.push("-lm".into()); // math.h works without extra setup
 
@@ -151,9 +159,9 @@ fn compile_file(source: &Path) -> Result<BuildResult, String> {
 }
 
 #[tauri::command]
-pub async fn build_file(path: String) -> Result<BuildResult, String> {
+pub async fn build_file(path: String, c_standard: String) -> Result<BuildResult, String> {
     // Compiling blocks while gcc runs, so keep it off the async runtime's threads.
-    tauri::async_runtime::spawn_blocking(move || compile_file(Path::new(&path)))
+    tauri::async_runtime::spawn_blocking(move || compile_file(Path::new(&path), &c_standard))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -295,7 +303,7 @@ pub mod tests {
         let dir = temp_dir("single-cpp");
         let source = dir.join("hola.cpp");
         fs::write(&source, "#include <iostream>\nint main() { std::cout << \"hola\" << std::endl; }\n").unwrap();
-        let result = compile_file(&source).unwrap();
+        let result = compile_file(&source, "").unwrap();
         assert!(result.success, "{}", result.output);
         assert!(result.command.starts_with("g++ "), "{}", result.command);
         assert!(Path::new(&result.executable).is_file());
@@ -326,7 +334,7 @@ pub mod tests {
         )
         .unwrap();
 
-        let result = compile_file(&source).unwrap();
+        let result = compile_file(&source, "").unwrap();
 
         assert!(result.success, "{}", result.output);
         assert!(Path::new(&result.executable).exists());
@@ -342,7 +350,7 @@ pub mod tests {
         let source = dir.join("main.c");
         fs::write(&source, "int main(void) { return 0 }\n").unwrap();
 
-        let result = compile_file(&source).unwrap();
+        let result = compile_file(&source, "").unwrap();
 
         assert!(!result.success);
         assert!(result.output.contains("main.c:1:"), "{}", result.output);
