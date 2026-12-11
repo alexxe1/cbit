@@ -20,6 +20,7 @@
   import { isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { handleShortcut } from "$lib/shortcuts";
+  import { showEditorMenu } from "$lib/editor/editorMenu";
   import { workspace } from "$lib/editor/workspace.svelte";
   import { build } from "$lib/build/build.svelte";
   import { project } from "$lib/project/project.svelte";
@@ -59,7 +60,8 @@
   // fields keep it for now, for copy and paste.
   function onContextMenu(event: MouseEvent) {
     const target = event.target as HTMLElement;
-    if (!target.closest(".cm-editor, input, textarea")) event.preventDefault();
+    if (target.closest(".cm-editor")) showEditorMenu(event);
+    else if (!target.closest("input, textarea")) event.preventDefault();
   }
 
   /** User themes and languages first, so the saved choice can point at one of them. */

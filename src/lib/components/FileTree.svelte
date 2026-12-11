@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ChevronRight, File, FileCode, FileType, Folder } from "@lucide/svelte";
+  import { ChevronRight, Folder } from "@lucide/svelte";
+  import { fileIcons, fileKind } from "$lib/project/fileIcons";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { project, type Entry } from "$lib/project/project.svelte";
@@ -15,14 +16,6 @@
   const PADDING = 4;
   const CHEVRON = 20; // chevron width + gap, so file icons line up with folder icons
   const fileIndent = $derived(PADDING + CHEVRON + depth * INDENT);
-
-  function kind(name: string): "source" | "header" | "other" {
-    if (/\.(c|cc|cpp|cxx|c\+\+)$/i.test(name)) return "source";
-    if (/\.(h|hh|hpp|hxx)$/i.test(name)) return "header";
-    return "other";
-  }
-
-  const icons = { source: FileCode, header: FileType, other: File };
 
   function isSelected(entry: Entry) {
     return !!project.selected && samePath(project.selected.path, entry.path);
@@ -74,8 +67,8 @@
 
   {#each entries as entry (entry.path)}
     {@const expanded = entry.isDir && project.expanded.has(entry.path)}
-    {@const fileKind = kind(entry.name)}
-    {@const Icon = entry.isDir ? Folder : icons[fileKind]}
+    {@const kind = fileKind(entry.name)}
+    {@const Icon = entry.isDir ? Folder : fileIcons[kind]}
     <li>
       {#if project.renaming === entry.path}
         <TreeNameInput
@@ -107,7 +100,7 @@
           {#if entry.isDir}
             <span class="chevron" class:open={expanded}><ChevronRight size={14} /></span>
           {/if}
-          <span class="icon {entry.isDir ? 'folder' : fileKind}"><Icon size={15} strokeWidth={1.75} /></span>
+          <span class="icon {entry.isDir ? 'folder' : kind}"><Icon size={15} strokeWidth={1.75} /></span>
           <span class="name">{entry.name}</span>
         </button>
       {/if}
@@ -195,12 +188,36 @@
     display: flex;
   }
 
-  .icon.source {
+  .icon.c {
     color: var(--blue);
+  }
+
+  .icon.cpp {
+    color: var(--green);
   }
 
   .icon.header {
     color: var(--purple);
+  }
+
+  .icon.codeblocks {
+    color: var(--yellow);
+  }
+
+  .icon.pdf {
+    color: var(--red);
+  }
+
+  .icon.binary {
+    color: var(--syntax-number);
+  }
+
+  .icon.text,
+  .icon.object,
+  .icon.image,
+  .icon.archive,
+  .icon.other {
+    color: var(--text-muted);
   }
 
   .name {

@@ -54,7 +54,12 @@ export type Settings = {
   compiler: string;
   /** -std for new C projects and single files; "" leaves it to gcc. */
   cStandard: string;
+  /** clang-format style for Format code, unless the project has its own .clang-format. */
+  formatStyle: FormatStyle;
 };
+
+export const FORMAT_STYLES = ["Microsoft", "WebKit", "LLVM", "Google", "Mozilla", "GNU"] as const;
+export type FormatStyle = (typeof FORMAT_STYLES)[number];
 
 export const FONT_SIZE = { min: 10, max: 32, default: 15 };
 
@@ -78,6 +83,8 @@ const DEFAULTS: Settings = {
   // What the courses' Code::Blocks projects use. gcc 15+ defaults to C23, where code such as
   // `typedef enum { false, true } bool;` no longer compiles.
   cStandard: "c99",
+  // Braces on their own line and 4 spaces, as in Code::Blocks and the courses' notes.
+  formatStyle: "Microsoft",
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
@@ -86,6 +93,7 @@ const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
   codeLanguage: ["c", "cpp"],
   runIn: ["external", "integrated"],
   cStandard: ["", ...C_STANDARDS],
+  formatStyle: FORMAT_STYLES,
 };
 
 /** Keeps a stored value only if it's valid for that setting (the file is user-editable). */

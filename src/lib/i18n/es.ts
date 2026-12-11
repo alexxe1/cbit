@@ -27,6 +27,13 @@ export const es: Translation = {
     newFile: "Nuevo…",
     openFile: "Abrir…",
   },
+  editorMenu: {
+    cut: "Cortar",
+    copy: "Copiar",
+    paste: "Pegar",
+    selectAll: "Seleccionar todo",
+    format: "Formatear código",
+  },
   sidebar: {
     noProject: "No hay un proyecto abierto",
     recent: "Proyectos recientes",
@@ -176,6 +183,8 @@ export const es: Translation = {
     compilerMissing: "No se encontró: probablemente se desinstaló, así que cbit usa el automático.",
     cStandard: "Estándar de C para proyectos nuevos",
     cStandardHint: "También se usa en los archivos que no son de un proyecto. Cada proyecto guarda el suyo: se cambia en Opciones del proyecto.",
+    formatStyle: "Formato del código",
+    formatStyleHint: "Ctrl+Shift+F, o clic derecho en el código, lo acomoda con este estilo. Un proyecto con su propio archivo .clang-format usa ese.",
     recommendedLower: "recomendado",
     runIn: "Dónde se ejecutan los programas",
     runExternal: "Ventana aparte",

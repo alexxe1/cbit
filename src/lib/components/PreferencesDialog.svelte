@@ -17,6 +17,7 @@
   import RunChoice from "./settings/RunChoice.svelte";
   import CompilerChoice from "./settings/CompilerChoice.svelte";
   import CStandardChoice from "./settings/CStandardChoice.svelte";
+  import FormatStyleChoice from "./settings/FormatStyleChoice.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.preferences);
@@ -82,6 +83,8 @@
         {/if}
       {:else if preferences.section === "editor"}
         <FontChoice />
+        <h3>{t.formatStyle}</h3>
+        <FormatStyleChoice />
       {:else if preferences.section === "errors"}
         <h3>{t.errorDisplay}</h3>
         <ErrorDisplayChoice />

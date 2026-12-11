@@ -27,6 +27,13 @@ export const en = {
     newFile: "New…",
     openFile: "Open…",
   },
+  editorMenu: {
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    selectAll: "Select all",
+    format: "Format code",
+  },
   sidebar: {
     noProject: "No project open",
     recent: "Recent projects",
@@ -176,6 +183,8 @@ export const en = {
     compilerMissing: "Not found: it was probably uninstalled, so cbit uses the automatic one.",
     cStandard: "C standard for new projects",
     cStandardHint: "Also used for files outside a project. Each project keeps its own: change it in Project settings.",
+    formatStyle: "Code format",
+    formatStyleHint: "Ctrl+Shift+F, or right-click in the code, puts it in this style. A project with its own .clang-format file uses that one.",
     recommendedLower: "recommended",
     runIn: "Where programs run",
     runExternal: "Separate window",

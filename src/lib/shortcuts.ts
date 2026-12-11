@@ -39,6 +39,7 @@ const shortcuts: Shortcut[] = [
   { key: "-", ctrl: true, run: () => settings.zoom(-1) },
   { key: "0", ctrl: true, run: () => settings.resetZoom() },
   { key: ",", ctrl: true, run: () => preferences.show() },
+  { key: "f", ctrl: true, shift: true, run: () => workspace.format() },
   { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
   { key: "f10", run: () => presentation.toggle() },

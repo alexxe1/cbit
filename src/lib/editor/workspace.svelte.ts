@@ -1,4 +1,5 @@
 import { tick } from "svelte";
+import { formatDocument } from "@codemirror/lsp-client";
 import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
 import { pickSavePath } from "$lib/fileDialogs";
@@ -90,6 +91,11 @@ class Workspace {
     const session = this.sessions.get(this.activeId);
     if (doc && session) doc.dirty = !update.state.doc.eq(session.saved);
   });
+
+  /** Reformats the active file with clangd. Returns false when clangd can't (no clangd, not C). */
+  format(): boolean {
+    return this.view ? formatDocument(this.view) : false;
+  }
 
   attach(view: EditorView) {
     this.view = view;

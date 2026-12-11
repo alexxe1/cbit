@@ -215,7 +215,7 @@ class LanguageServer {
     return settings.values.cStandard ? [`-std=${settings.values.cStandard}`] : [];
   }
 
-  /** The compiler or the C standard changed: clangd learns them by starting over. */
+  /** The compiler, the C standard or the format style changed: clangd learns them by starting over. */
   async restart() {
     const running = this.client !== null;
     this.stop();
@@ -348,7 +348,7 @@ class LanguageServer {
           this.host?.reattach();
         }),
       );
-      await invoke("lsp_start", { root, compileCommandsDir: compileCommands });
+      await invoke("lsp_start", { root, compileCommandsDir: compileCommands, formatStyle: settings.values.formatStyle });
       if (this.client !== client) return;
 
       client.connect({

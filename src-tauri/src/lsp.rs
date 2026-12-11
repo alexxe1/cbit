@@ -26,6 +26,9 @@ const CLANGD_ARGS: &[&str] = &[
     "--query-driver=**/*gcc*",
 ];
 
+/// clang-format's own styles; clangd uses the chosen one when a project has no .clang-format.
+const FORMAT_STYLES: &[&str] = &["Microsoft", "WebKit", "LLVM", "Google", "Mozilla", "GNU"];
+
 pub struct Server {
     child: Child,
     stdin: ChildStdin,
@@ -98,10 +101,14 @@ pub fn lsp_start(
     state: State<LspState>,
     root: String,
     compile_commands_dir: Option<String>,
+    format_style: String,
 ) -> Result<String, String> {
     let clangd = find_clangd().ok_or("clangd-not-found")?;
     let mut command = crate::toolchain::background_command(&clangd);
     command.args(CLANGD_ARGS);
+    if FORMAT_STYLES.contains(&format_style.as_str()) {
+        command.arg(format!("--fallback-style={format_style}"));
+    }
     if crate::toolchain::bundled_gcc().is_some() {
         use crate::{build::Language, toolchain::compiler_for_clangd};
         let drivers = [compiler_for_clangd(Language::C), compiler_for_clangd(Language::Cpp)];
