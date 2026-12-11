@@ -1,4 +1,6 @@
 mod build;
+#[cfg(windows)]
+mod conpty;
 pub mod crash;
 mod debugger;
 mod dialogs;
@@ -94,6 +96,7 @@ pub fn run() {
             fonts::system_fonts,
             terminal::terminal_run,
             terminal::terminal_open,
+            terminal::terminal_resume,
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_stop,

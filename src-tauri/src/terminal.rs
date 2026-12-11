@@ -23,6 +23,9 @@ struct Session {
     killer: Option<Box<dyn ChildKiller + Send + Sync>>,
     /// Kept open for gdb's program: with no open slave, reading the master fails at once.
     _slave: Option<Box<dyn portable_pty::SlavePty + Send>>,
+    /// On Windows, the program waiting for gdb to attach before it runs.
+    #[cfg(windows)]
+    paused: Option<Arc<crate::conpty::Process>>,
 }
 
 /// Keys from the user and answers to the console's cursor requests both go in.
@@ -95,6 +98,25 @@ fn use_utf8(pty: &portable_pty::PtyPair) -> Result<(), String> {
     Ok(())
 }
 
+/// Passes the console's output on, answering its cursor requests, until the console closes.
+fn read_output(mut reader: Box<dyn Read + Send>, answers: &SharedWriter, mut output: impl FnMut(&[u8])) {
+    let mut buffer = [0u8; 4096];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => {
+                let (data, requests) = take_cursor_requests(&buffer[..read]);
+                for _ in 0..requests {
+                    let _ = send(answers, CURSOR_ANSWER);
+                }
+                if !data.is_empty() {
+                    output(&data);
+                }
+            }
+        }
+    }
+}
+
 /// What a run reports while it goes: output as it comes, then how it ended.
 struct Callbacks<O, E, C> {
     output: O,
@@ -112,30 +134,16 @@ where
     C: FnOnce() + Send + 'static,
 {
     let pty = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
-    let mut reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
     let writer: SharedWriter = Arc::new(Mutex::new(pty.master.take_writer().map_err(|e| e.to_string())?));
 
     // Reading starts before anything runs in the console: on Windows the console waits for the
     // answer to its cursor request before it lets the first program start.
-    let Callbacks { mut output, exit, child_exited } = callbacks;
+    let Callbacks { output, exit, child_exited } = callbacks;
     let (exit_sender, exit_receiver) = mpsc::channel();
     let answers = Arc::clone(&writer);
     std::thread::spawn(move || {
-        let mut buffer = [0u8; 4096];
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) | Err(_) => break,
-                Ok(read) => {
-                    let (data, requests) = take_cursor_requests(&buffer[..read]);
-                    for _ in 0..requests {
-                        let _ = send(&answers, CURSOR_ANSWER);
-                    }
-                    if !data.is_empty() {
-                        output(&data);
-                    }
-                }
-            }
-        }
+        read_output(reader, &answers, output);
         // All output is out by now, so the "process returned" line comes after it.
         let (code, seconds) = exit_receiver.recv().unwrap_or((None, 0.0));
         exit(code, seconds);
@@ -164,7 +172,15 @@ where
         child_exited();
     });
 
-    Ok(Session { id, master: pty.master, writer, killer: Some(killer), _slave: None })
+    Ok(Session {
+        id,
+        master: pty.master,
+        writer,
+        killer: Some(killer),
+        _slave: None,
+        #[cfg(windows)]
+        paused: None,
+    })
 }
 
 /// `id` comes from the frontend, which knows it before the program starts: a short program can
@@ -204,26 +220,34 @@ pub async fn terminal_run(
     Ok(())
 }
 
-/// A terminal with no program in it, for the debugger: gdb starts the program on it
-/// (`-inferior-tty-set`). Returns the terminal's device, like /dev/pts/3. On Windows gdb gives
-/// the program a console of its own instead, so there's nothing to open and it returns None.
+/// Where gdb's program runs in the Terminal tab: a terminal device for gdb to start it on
+/// (Unix), or the program itself, already started and paused, for gdb to attach to (Windows).
+#[derive(Serialize, Default)]
+pub struct DebugTerminal {
+    device: Option<String>,
+    pid: Option<u32>,
+}
+
 #[tauri::command]
 pub async fn terminal_open(
     app: AppHandle,
     state: State<'_, TerminalState>,
     id: u64,
+    executable: String,
     cols: u16,
     rows: u16,
-) -> Result<Option<String>, String> {
+) -> Result<DebugTerminal, String> {
     stop_session(&state);
+    let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
     #[cfg(windows)]
     {
-        let _ = (app, id, cols, rows);
-        Ok(None)
+        let (session, pid) = open_paused(app, id, Path::new(&executable), size).map_err(|e| e.to_string())?;
+        *current(&state) = Some(session);
+        Ok(DebugTerminal { pid: Some(pid), ..DebugTerminal::default() })
     }
     #[cfg(not(windows))]
     {
-        let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
+        let _ = executable; // gdb starts it
         let pty = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
         let device = pty.master.tty_name().ok_or("no terminal device")?;
         let mut reader = pty.master.try_clone_reader().map_err(|e| e.to_string())?;
@@ -235,8 +259,67 @@ pub async fn terminal_open(
             }
         });
         *current(&state) = Some(Session { id, master: pty.master, writer, killer: None, _slave: Some(pty.slave) });
-        Ok(Some(device.to_string_lossy().into_owned()))
+        Ok(DebugTerminal { device: Some(device.to_string_lossy().into_owned()), ..DebugTerminal::default() })
     }
+}
+
+/// Starts the program paused in a console of cbit's, for gdb to attach to. Returns its process id.
+#[cfg(windows)]
+fn open_paused(app: AppHandle, id: u64, program: &Path, size: PtySize) -> std::io::Result<(Session, u32)> {
+    use crate::conpty::{PseudoConsole, quoted};
+    use std::ffi::OsStr;
+
+    let console = PseudoConsole::new(size)?;
+    let reader = console.try_clone_reader().map_err(std::io::Error::other)?;
+    let writer: SharedWriter = Arc::new(Mutex::new(console.take_writer().map_err(std::io::Error::other)?));
+    let (answers, emitter) = (Arc::clone(&writer), app.clone());
+    std::thread::spawn(move || {
+        read_output(reader, &answers, |data| {
+            let _ = emitter.emit(OUTPUT_EVENT, Output { id, data: data.to_vec() });
+        });
+    });
+
+    let dir = program.parent().map(crate::project::working_dir);
+    let path = crate::toolchain::path_with_chosen();
+    let (dir, path) = (dir.as_deref(), path.as_deref());
+    // The same UTF-8 code page as Run (see `use_utf8`).
+    console.spawn(OsStr::new("cmd.exe /c chcp 65001 >nul"), dir, path, false)?.wait();
+    let process = Arc::new(console.spawn(&quoted(program), dir, path, true)?);
+    let pid = process.pid;
+
+    // When the program ends, its console closes, so the last of its output arrives.
+    let ended = Arc::clone(&process);
+    std::thread::spawn(move || {
+        ended.wait();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        forget_session(&app.state::<TerminalState>(), id);
+    });
+
+    let killer = process.killer();
+    let session = Session {
+        id,
+        master: Box::new(console),
+        writer,
+        killer: Some(Box::new(killer)),
+        _slave: None,
+        paused: Some(process),
+    };
+    Ok((session, pid))
+}
+
+/// gdb is attached: the paused program can run (Windows; elsewhere gdb started it).
+#[tauri::command]
+pub async fn terminal_resume(state: State<'_, TerminalState>) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let paused = current(&state).as_mut().and_then(|session| session.paused.take());
+        if let Some(process) = paused {
+            process.resume().map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = state;
+    Ok(())
 }
 
 /// Keys typed in the terminal (already encoded by the terminal widget: Enter is "\r").

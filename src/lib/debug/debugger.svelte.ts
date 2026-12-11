@@ -96,6 +96,10 @@ class Debugger {
   private inserted = new Map<string, string>();
   /** Values at the last pause, by key. */
   private previous = new Map<string, string>();
+  /** Between gdb attaching to the paused program (Windows) and the program running. */
+  private attaching = false;
+  /** gdb attached to the program instead of starting it. */
+  private attached = false;
   /** The project's folder or the single file being debugged: deleting it ends the session. */
   private target: string | null = null;
   private watchTimer: ReturnType<typeof setInterval> | undefined;
@@ -165,20 +169,31 @@ class Debugger {
     await this.listen();
     try {
       const external = settings.runIn === "external";
-      const device = await terminal.openForDebugger(external);
-      if (device && !external) bottomPanel.show("terminal");
+      const { device, pid } = await terminal.openForDebugger(external, result.executable);
+      if ((device || pid !== null) && !external) bottomPanel.show("terminal");
       await invoke("debug_start", { id, dir: parentDir(result.executable) });
       // mi-async lets breakpoints change while the program runs.
       for (const setting of ["confirm off", "mi-async on", "print pretty off", "debuginfod enabled off"]) {
         await this.trySend(`-gdb-set ${setting}`);
       }
-      if (!device) await this.trySend("-gdb-set new-console on");
+      if (!device && pid === null) await this.trySend("-gdb-set new-console on");
       await this.send(`-file-exec-and-symbols ${quote(result.executable)}`);
       if (device) await this.send(`-inferior-tty-set ${quote(device)}`);
+      if (pid !== null) {
+        // Attaching stops the program; that stop isn't one to show.
+        this.attaching = this.attached = true;
+        await this.send(`-target-attach ${pid}`);
+      }
       await this.syncBreakpoints();
       if (until) await this.trySend(`-break-insert -t -f --source ${quote(until.path)} --line ${until.line}`);
       if (atMain) await this.trySend("-break-insert -t main");
-      await this.send("-exec-run");
+      if (pid !== null) {
+        await terminal.resumeDebugged();
+        this.attaching = false;
+        await this.send("-exec-continue");
+      } else {
+        await this.send("-exec-run");
+      }
       this.watchProgram(id, result.executable);
     } catch (error) {
       await this.stop();
@@ -334,7 +349,13 @@ class Debugger {
       await this.stop();
       return;
     }
+    if (this.attaching) return;
     const frames = await this.loadFrames(results.frame);
+    // Windows stops an attached program once more, in a thread of its own (DbgBreakPoint).
+    if (this.attached && results["signal-name"] === "SIGTRAP" && !frames[0]?.path) {
+      await this.trySend("-exec-continue");
+      return;
+    }
     const stepping = reason === "end-stepping-range" || reason === "function-finished";
     if (stepping && !frames[0]?.path) {
       // A step went into code whose source isn't here (libc): go back to the student's code, or,
@@ -467,6 +488,7 @@ class Debugger {
     this.variables = [];
     this.children = {};
     this.signal = null;
+    this.attaching = this.attached = false;
     this.inserted.clear();
     this.previous.clear();
     workspace.showDebugLine(null);

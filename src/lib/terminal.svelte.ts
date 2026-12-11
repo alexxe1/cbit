@@ -4,6 +4,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 
+export type DebugTerminal = { device: string | null; pid: number | null };
+
 type Output = { id: number; data: number[] };
 type Exit = { id: number; code: number | null; seconds: number };
 
@@ -98,22 +100,27 @@ class IntegratedTerminal {
   }
 
   /**
-   * A terminal for the program the debugger runs (see terminal_open). Returns its device, or null
-   * on Windows, where gdb opens a console window for the program instead.
+   * The debugged program's terminal: a window of its own (`external`) or this panel. On Unix gdb
+   * starts the program on the returned device; on Windows the program is already started, paused,
+   * and gdb attaches to `pid`. Neither (Windows, external): gdb opens a console window for it.
    */
-  /** The debugged program's terminal: a window of its own (`external`) or this panel. */
-  async openForDebugger(external: boolean): Promise<string | null> {
-    if (!isTauri()) return null;
+  async openForDebugger(external: boolean, executable: string): Promise<DebugTerminal> {
+    if (!isTauri()) return { device: null, pid: null };
     this.external = external;
-    if (external) return invoke<string | null>("debug_terminal_open");
+    if (external) return { device: await invoke<string | null>("debug_terminal_open"), pid: null };
     await this.listen();
     const term = this.widget();
     term.reset();
     this.stopped = false;
     const id = ++this.runId;
-    const device = await invoke<string | null>("terminal_open", { id, cols: term.cols, rows: term.rows });
-    this.running = device !== null;
-    return device;
+    const opened = await invoke<DebugTerminal>("terminal_open", { id, executable, cols: term.cols, rows: term.rows });
+    this.running = opened.device !== null || opened.pid !== null;
+    return opened;
+  }
+
+  /** gdb has attached to the paused program (Windows): let it run. */
+  async resumeDebugged() {
+    await invoke("terminal_resume");
   }
 
   /** The program the debugger ran has ended. */
