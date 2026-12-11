@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- On Windows, the debugger can run the program in the Terminal tab, as on Linux, instead of a separate window (Preferences > Run > Inside cbit).
+- Format code with Ctrl+Shift+F or right-click > Format code. The style is chosen in Preferences > Editor: Allman by default, also K&R, LLVM, Google, Mozilla and GNU. A project with its own .clang-format file uses that one.
+- The project tree shows an icon for each kind of file: C, C++, headers, Code::Blocks projects, Markdown, text, PDF, binary data files, object files, images and archives.
+- Right-clicking in the code opens cbit's own menu, with cut, copy, paste, select all and format code.
+
 ## 1.2.2
 
 - New C projects and files outside a project use the C standard chosen in Preferences > Compiler, C99 by default (the compiler's own default is C23, where code like typedef enum {false, true} bool; no longer builds). Each project keeps its own in Project settings.
