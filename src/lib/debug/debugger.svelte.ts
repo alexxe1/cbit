@@ -98,15 +98,23 @@ class Debugger {
   private previous = new Map<string, string>();
   /** Between gdb attaching to the paused program (Windows) and the program running. */
   private attaching = false;
-  /** gdb attached to the program instead of starting it. */
+  /**
+   * gdb attached to the program instead of starting it (Windows). gdb then runs synchronously:
+   * in async mode the attached program could stay frozen. So gdb reads no commands while the
+   * program runs, and breakpoints set meanwhile wait for the next pause.
+   */
   private attached = false;
+  /** Resolves when the stop that attaching adds has come and gone. */
+  private drained: (() => void) | null = null;
+  /** Stop has ended the program; what gdb reports about it no longer matters. */
+  private ending = false;
   /** The project's folder or the single file being debugged: deleting it ends the session. */
   private target: string | null = null;
   private watchTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor() {
     onBreakpointToggle(() => {
-      if (this.active) this.syncBreakpoints();
+      if (this.active && !(this.attached && this.status === "running")) this.syncBreakpoints();
     });
     setDebugValueProvider((expression) => this.evaluate(expression));
     // On Windows a program that's running can't be rebuilt, and a rebuilt one wouldn't match.
@@ -173,7 +181,8 @@ class Debugger {
       if ((device || pid !== null) && !external) bottomPanel.show("terminal");
       await invoke("debug_start", { id, dir: parentDir(result.executable) });
       // mi-async lets breakpoints change while the program runs.
-      for (const setting of ["confirm off", "mi-async on", "print pretty off", "debuginfod enabled off"]) {
+      const async = pid === null ? "mi-async on" : "mi-async off";
+      for (const setting of ["confirm off", async, "print pretty off", "debuginfod enabled off"]) {
         await this.trySend(`-gdb-set ${setting}`);
       }
       if (!device && pid === null) await this.trySend("-gdb-set new-console on");
@@ -188,9 +197,18 @@ class Debugger {
       if (until) await this.trySend(`-break-insert -t -f --source ${quote(until.path)} --line ${until.line}`);
       if (atMain) await this.trySend("-break-insert -t main");
       if (pid !== null) {
+        // Attaching adds a thread that stops the program once more (DbgBreakPoint). It runs and
+        // ends while the program is still paused, so it can't cut a step short later.
+        const drained = new Promise<boolean>((resolve) => {
+          this.drained = () => resolve(true);
+          setTimeout(() => resolve(false), 1500);
+        });
+        await this.send("-exec-continue");
+        const stoppedAgain = await drained;
+        this.drained = null;
         await terminal.resumeDebugged();
         this.attaching = false;
-        await this.send("-exec-continue");
+        if (stoppedAgain) await this.send("-exec-continue");
       } else {
         await this.send("-exec-run");
       }
@@ -275,8 +293,15 @@ class Debugger {
 
   async stop() {
     if (!this.active) return;
-    await invoke("debug_stop");
-    await terminal.closeDebugger({ stopped: true });
+    if (this.attached) {
+      // gdb isn't reading commands while the program runs: end the program first.
+      this.ending = true;
+      await terminal.closeDebugger({ stopped: true });
+      await invoke("debug_stop");
+    } else {
+      await invoke("debug_stop");
+      await terminal.closeDebugger({ stopped: true });
+    }
     this.reset();
   }
 
@@ -337,6 +362,7 @@ class Debugger {
   }
 
   private async stopped(results: Results) {
+    if (this.ending) return;
     const reason: string = results.reason ?? "";
     if (reason === "exited" || reason === "exited-normally") {
       // gdb writes the exit code in octal.
@@ -349,7 +375,10 @@ class Debugger {
       await this.stop();
       return;
     }
-    if (this.attaching) return;
+    if (this.attaching) {
+      if (results["signal-name"] === "SIGTRAP") this.drained?.();
+      return;
+    }
     const frames = await this.loadFrames(results.frame);
     // Windows stops an attached program once more, in a thread of its own (DbgBreakPoint).
     if (this.attached && results["signal-name"] === "SIGTRAP" && !frames[0]?.path) {
@@ -363,6 +392,7 @@ class Debugger {
       await this.trySend(frames.some((frame) => frame.path) ? "-exec-finish" : "-exec-continue");
       return;
     }
+    if (this.attached) await this.syncBreakpoints();
     this.status = "paused";
     this.signal = reason === "signal-received" ? (results["signal-meaning"] ?? results["signal-name"] ?? null) : null;
     this.frames = frames;
@@ -488,7 +518,8 @@ class Debugger {
     this.variables = [];
     this.children = {};
     this.signal = null;
-    this.attaching = this.attached = false;
+    this.attaching = this.attached = this.ending = false;
+    this.drained = null;
     this.inserted.clear();
     this.previous.clear();
     workspace.showDebugLine(null);
