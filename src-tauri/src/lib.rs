@@ -14,6 +14,7 @@ mod project;
 pub mod runner;
 mod terminal;
 mod toolchain;
+mod watchdog;
 
 use tauri::Manager;
 
@@ -34,6 +35,7 @@ pub fn run() {
         .manage(debugger::DebuggerState::default())
         .manage(terminal::TerminalState::default())
         .manage(project::WatcherState::default())
+        .manage(watchdog::WatchdogState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_log_dir() {
                 crash::install(dir);
@@ -97,6 +99,8 @@ pub fn run() {
             terminal::terminal_run,
             terminal::terminal_open,
             terminal::terminal_resume,
+            watchdog::watchdog_start,
+            watchdog::watchdog_stop,
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_stop,

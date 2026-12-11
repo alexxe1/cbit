@@ -9,6 +9,7 @@
   import { projectSettings } from "$lib/project/projectSettings.svelte";
   import { contextMenu } from "$lib/contextMenu.svelte";
   import { samePath, workspace } from "$lib/editor/workspace.svelte";
+  import { watchdog } from "$lib/exam/watchdog.svelte";
   import FileTree from "./FileTree.svelte";
 
   const t = $derived(i18n.t.sidebar);
@@ -29,6 +30,10 @@
       { label: t.projectSettings, run: () => projectSettings.show() },
       { label: t.exportZip, run: () => project.exportZip() },
       { label: t.showInFileManager, run: () => revealItemInDir(project.current!.file) },
+      "separator",
+      watchdog.active
+        ? { label: i18n.t.watchdog.stop, run: () => watchdog.stop() }
+        : { label: i18n.t.watchdog.start, run: () => watchdog.start() },
       { label: t.closeProject, run: () => project.close() },
     ]);
   }

@@ -34,6 +34,13 @@ export const en = {
     selectAll: "Select all",
     format: "Format code",
   },
+  watchdog: {
+    start: "Test the exam watchdog (prototype)",
+    stop: "Stop the exam watchdog",
+    started: "Watchdog on. Log: {log}",
+    stopped: "Watchdog off: {count} windows closed. Log: {log}",
+    closed: "Closed {program}",
+  },
   sidebar: {
     noProject: "No project open",
     recent: "Recent projects",

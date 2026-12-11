@@ -34,6 +34,13 @@ export const es: Translation = {
     selectAll: "Seleccionar todo",
     format: "Formatear código",
   },
+  watchdog: {
+    start: "Probar el vigilante de examen (prototipo)",
+    stop: "Detener el vigilante de examen",
+    started: "Vigilante activo. Registro: {log}",
+    stopped: "Vigilante detenido: {count} ventanas cerradas. Registro: {log}",
+    closed: "Se cerró {program}",
+  },
   sidebar: {
     noProject: "No hay un proyecto abierto",
     recent: "Proyectos recientes",
