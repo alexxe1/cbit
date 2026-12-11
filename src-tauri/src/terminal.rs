@@ -283,7 +283,7 @@ fn open_paused(app: AppHandle, id: u64, program: &Path, size: PtySize) -> std::i
     let path = crate::toolchain::path_with_chosen();
     let (dir, path) = (dir.as_deref(), path.as_deref());
     // The same UTF-8 code page as Run (see `use_utf8`).
-    console.spawn(OsStr::new("cmd.exe /c chcp 65001 >nul"), dir, path, false)?.wait();
+    console.spawn(OsStr::new("cmd.exe /c chcp 65001 >nul"), None, path, false)?.wait();
     let process = Arc::new(console.spawn(&quoted(program), dir, path, true)?);
     let pid = process.pid;
 
