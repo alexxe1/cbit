@@ -34,6 +34,7 @@
       watchdog.active
         ? { label: i18n.t.watchdog.stop, run: () => watchdog.stop() }
         : { label: i18n.t.watchdog.start, run: () => watchdog.start() },
+      { label: i18n.t.watchdog.labCheck, run: () => watchdog.labCheck() },
       { label: t.closeProject, run: () => project.close() },
     ]);
   }

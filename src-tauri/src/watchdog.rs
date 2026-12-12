@@ -15,7 +15,6 @@ const CLOSED_EVENT: &str = "watchdog://closed";
 const LOG_NAME: &str = "cbit-vigilante.txt";
 
 /// Executable names, lowercase. Exact names: cbit's own webview is msedgewebview2.exe.
-#[cfg_attr(not(windows), allow(dead_code))]
 const BLOCKED: &[&str] = &[
     // Browsers
     "chrome.exe",
@@ -113,7 +112,7 @@ fn write_log(path: &PathBuf, line: &str) {
 }
 
 #[cfg(windows)]
-fn now() -> String {
+pub(crate) fn now() -> String {
     use windows_sys::Win32::Foundation::SYSTEMTIME;
     use windows_sys::Win32::System::SystemInformation::GetLocalTime;
     // SAFETY: GetLocalTime fills in the struct it's given.
@@ -126,7 +125,7 @@ fn now() -> String {
 }
 
 #[cfg(not(windows))]
-fn now() -> String {
+pub(crate) fn now() -> String {
     let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     format!("{seconds}")
 }
@@ -216,17 +215,21 @@ fn watch_loop(app: &AppHandle, log: &PathBuf, stop: &AtomicBool, closed: &Atomic
     }
 }
 
+pub(crate) fn is_blocked(program: &str) -> bool {
+    BLOCKED.contains(&program)
+}
+
 #[cfg(windows)]
 fn should_close(window: &win::Window) -> bool {
     // The file explorer is also the taskbar and the desktop: only its folder windows go.
     if window.program == "explorer.exe" {
         return window.class == "CabinetWClass";
     }
-    BLOCKED.contains(&window.program.as_str())
+    is_blocked(&window.program)
 }
 
 #[cfg(windows)]
-mod win {
+pub(crate) mod win {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
     use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;

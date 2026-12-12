@@ -40,6 +40,9 @@ export const es: Translation = {
     started: "Vigilante activo. Registro: {log}",
     stopped: "Vigilante detenido: {count} ventanas cerradas. Registro: {log}",
     closed: "Se cerró {program}",
+    labCheck: "Diagnóstico del laboratorio (prototipo)",
+    checking: "Haciendo el diagnóstico del laboratorio…",
+    checked: "Diagnóstico guardado: {report}",
   },
   sidebar: {
     noProject: "No hay un proyecto abierto",

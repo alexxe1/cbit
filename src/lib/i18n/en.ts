@@ -40,6 +40,9 @@ export const en = {
     started: "Watchdog on. Log: {log}",
     stopped: "Watchdog off: {count} windows closed. Log: {log}",
     closed: "Closed {program}",
+    labCheck: "Lab diagnostics (prototype)",
+    checking: "Running lab diagnostics…",
+    checked: "Diagnostics saved: {report}",
   },
   sidebar: {
     noProject: "No project open",

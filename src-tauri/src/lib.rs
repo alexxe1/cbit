@@ -14,6 +14,7 @@ mod project;
 pub mod runner;
 mod terminal;
 mod toolchain;
+mod labcheck;
 mod watchdog;
 
 use tauri::Manager;
@@ -99,6 +100,7 @@ pub fn run() {
             terminal::terminal_run,
             terminal::terminal_open,
             terminal::terminal_resume,
+            labcheck::lab_check,
             watchdog::watchdog_start,
             watchdog::watchdog_stop,
             terminal::terminal_write,

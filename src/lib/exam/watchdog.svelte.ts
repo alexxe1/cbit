@@ -26,6 +26,22 @@ class Watchdog {
     this.active = false;
     if (summary) notice.show(format(i18n.t.watchdog.stopped, { count: String(summary.closed), log: summary.log }));
   }
+
+  checking = $state(false);
+
+  async labCheck() {
+    if (!isTauri() || this.checking) return;
+    this.checking = true;
+    notice.show(i18n.t.watchdog.checking);
+    try {
+      const report = await invoke<string>("lab_check");
+      notice.show(format(i18n.t.watchdog.checked, { report }));
+    } catch (error) {
+      notice.show(String(error));
+    } finally {
+      this.checking = false;
+    }
+  }
 }
 
 export const watchdog = new Watchdog();
