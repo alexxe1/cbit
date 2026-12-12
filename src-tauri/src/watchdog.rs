@@ -142,13 +142,20 @@ fn watch_loop(app: &AppHandle, log: &PathBuf, stop: &AtomicBool, closed: &Atomic
     use std::time::{Duration, Instant};
     use tauri::Emitter;
 
-    /// A program can ask "save changes?" instead of closing; asking again too soon would
-    /// cancel that dialog over and over.
-    const RETRY: Duration = Duration::from_secs(5);
-    const ATTEMPTS: u32 = 3;
+    /// How long a program gets to close after being asked. Asking again isn't an option: its
+    /// windows then include "save changes?", and closing that one means Cancel.
+    const GRACE: Duration = Duration::from_secs(5);
+
+    struct Asked {
+        when: Instant,
+        program: String,
+        forced: bool,
+    }
 
     let mut first = true;
-    let mut sent: HashMap<usize, (Instant, u32)> = HashMap::new();
+    let mut asked: HashMap<u32, Asked> = HashMap::new();
+    // The file explorer is never forced (it's also the taskbar): its folder windows go one by one.
+    let mut folders: HashMap<usize, Instant> = HashMap::new();
     while !stop.load(Ordering::Relaxed) {
         let windows = win::visible_windows();
         if first {
@@ -158,25 +165,49 @@ fn watch_loop(app: &AppHandle, log: &PathBuf, stop: &AtomicBool, closed: &Atomic
             }
             first = false;
         }
-        sent.retain(|handle, _| windows.iter().any(|w| w.handle == *handle));
+        asked.retain(|pid, entry| {
+            if win::is_running(*pid) {
+                return true;
+            }
+            let how = if entry.forced { "Cerrado a la fuerza" } else { "Cerrado" };
+            write_log(log, &format!("{how}: {}", entry.program));
+            closed.fetch_add(1, Ordering::Relaxed);
+            false
+        });
+        folders.retain(|handle, _| windows.iter().any(|w| w.handle == *handle));
+
         for window in windows.iter().filter(|w| should_close(w)) {
-            let entry = sent.entry(window.handle).or_insert((Instant::now() - RETRY, 0));
-            if entry.0.elapsed() < RETRY {
-                continue;
-            }
-            if entry.1 == ATTEMPTS {
-                write_log(log, &format!("No se cerró: {} \"{}\"", window.program, window.title));
-                entry.1 += 1;
-                continue;
-            }
-            if entry.1 > ATTEMPTS {
-                continue;
-            }
-            *entry = (Instant::now(), entry.1 + 1);
-            let result = if win::close(window.handle) { "Cerrada" } else { "No se pudo pedir el cierre" };
-            write_log(log, &format!("{result}: {} \"{}\"", window.program, window.title));
-            if entry.1 == 1 {
-                closed.fetch_add(1, Ordering::Relaxed);
+            let first_time = if window.program == "explorer.exe" {
+                match folders.get(&window.handle) {
+                    Some(when) if when.elapsed() < GRACE => continue,
+                    seen => {
+                        let first_time = seen.is_none();
+                        folders.insert(window.handle, Instant::now());
+                        win::close(window.handle);
+                        if first_time {
+                            closed.fetch_add(1, Ordering::Relaxed);
+                        }
+                        first_time
+                    }
+                }
+            } else {
+                match asked.get_mut(&window.pid) {
+                    None => {
+                        win::close(window.handle);
+                        asked.insert(window.pid, Asked { when: Instant::now(), program: window.program.clone(), forced: false });
+                        true
+                    }
+                    Some(entry) if !entry.forced && entry.when.elapsed() >= GRACE => {
+                        entry.forced = true;
+                        let result = if win::terminate(window.pid) { "Forzando el cierre" } else { "No se pudo forzar el cierre" };
+                        write_log(log, &format!("{result}: {} (no se cerró con el aviso)", window.program));
+                        continue;
+                    }
+                    Some(_) => continue,
+                }
+            };
+            write_log(log, &format!("Se pidió cerrar: {} \"{}\"", window.program, window.title));
+            if first_time {
                 win::beep();
                 let _ = app.emit(CLOSED_EVENT, Closed { program: window.program.clone(), title: window.title.clone() });
             }
@@ -200,7 +231,8 @@ mod win {
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
     use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
     use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+        GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, TerminateProcess,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, MB_ICONWARNING,
@@ -209,6 +241,7 @@ mod win {
 
     pub struct Window {
         pub handle: usize,
+        pub pid: u32,
         pub program: String,
         pub title: String,
         pub class: String,
@@ -270,7 +303,7 @@ mod win {
                         return None;
                     }
                     let class = text(|buffer, size| GetClassNameW(hwnd, buffer, size));
-                    Some(Window { handle, program: program(pid), title, class })
+                    Some(Window { handle, pid, program: program(pid), title, class })
                 }
             })
             .collect()
@@ -279,6 +312,34 @@ mod win {
     pub fn close(handle: usize) -> bool {
         // SAFETY: posting to a window that's gone just fails.
         unsafe { PostMessageW(handle as HWND, WM_CLOSE, 0, 0) != 0 }
+    }
+
+    pub fn is_running(pid: u32) -> bool {
+        const STILL_ACTIVE: u32 = 259;
+        // SAFETY: the handle is checked and closed.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return false;
+            }
+            let mut code = 0;
+            let ok = GetExitCodeProcess(process, &mut code);
+            CloseHandle(process);
+            ok != 0 && code == STILL_ACTIVE
+        }
+    }
+
+    pub fn terminate(pid: u32) -> bool {
+        // SAFETY: the handle is checked and closed.
+        unsafe {
+            let process = OpenProcess(PROCESS_TERMINATE, 0, pid);
+            if process.is_null() {
+                return false;
+            }
+            let ok = TerminateProcess(process, 1);
+            CloseHandle(process);
+            ok != 0
+        }
     }
 
     pub fn beep() {
