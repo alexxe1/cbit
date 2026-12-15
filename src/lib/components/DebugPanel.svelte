@@ -45,7 +45,12 @@
 
 <style>
   /* On the desk, like the file tree: only the editor is a sheet. */
+  /* Sized from the code's font, so zooming the code (Ctrl+=) zooms this too: it's what a
+     projector needs while debugging. At the default zoom it's the usual UI size. */
   .panel {
+    --debug-text: calc(var(--text-code) - 2px);
+    --debug-text-sm: calc(var(--text-code) - 3.5px);
+    font-size: var(--debug-text);
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -65,7 +70,7 @@
   h2 {
     margin: 0 0 4px;
     padding: 0 4px;
-    font-size: var(--text-base);
+    font-size: var(--debug-text);
     font-weight: 600;
   }
 
@@ -127,7 +132,7 @@
 
   .where {
     flex-shrink: 0;
-    font-size: var(--text-sm);
+    font-size: var(--debug-text-sm);
     color: var(--text-muted);
   }
 </style>

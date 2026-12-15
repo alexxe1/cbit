@@ -56,12 +56,24 @@ export type Settings = {
   cStandard: string;
   /** clang-format style for Format code, unless the project has its own .clang-format. */
   formatStyle: FormatStyle;
+  /** Panel sizes in pixels, as the user dragged them. */
+  sidebarWidth: number;
+  bottomHeight: number;
+  debugWidth: number;
 };
 
 export const FORMAT_STYLES = ["Microsoft", "WebKit", "LLVM", "Google", "Mozilla", "GNU"] as const;
 export type FormatStyle = (typeof FORMAT_STYLES)[number];
 
 export const FONT_SIZE = { min: 10, max: 32, default: 15 };
+
+/** `max` is a share of the window; +page.svelte caps the grid with the same numbers. */
+export const PANEL_SIZES = {
+  sidebarWidth: { min: 140, max: 0.4, default: 200 },
+  bottomHeight: { min: 90, max: 0.6, default: 170 },
+  debugWidth: { min: 200, max: 0.45, default: 260 },
+} as const;
+export type PanelSize = keyof typeof PANEL_SIZES;
 
 const DEFAULTS: Settings = {
   theme: "chalkboard",
@@ -77,14 +89,17 @@ const DEFAULTS: Settings = {
   onboarded: false,
   checkUpdates: true,
   codeLanguage: "c",
-  // The separate window is what students know from Code::Blocks.
-  runIn: "external",
+  // The program next to its code, and the debugger shows its output in the same place.
+  runIn: "integrated",
   compiler: "",
   // What the courses' Code::Blocks projects use. gcc 15+ defaults to C23, where code such as
   // `typedef enum { false, true } bool;` no longer compiles.
   cStandard: "c99",
   // Braces on their own line and 4 spaces, as in Code::Blocks and the courses' notes.
   formatStyle: "Microsoft",
+  sidebarWidth: PANEL_SIZES.sidebarWidth.default,
+  bottomHeight: PANEL_SIZES.bottomHeight.default,
+  debugWidth: PANEL_SIZES.debugWidth.default,
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {

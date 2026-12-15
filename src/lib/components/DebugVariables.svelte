@@ -13,13 +13,13 @@
       <!-- The type is in the tooltip: it rarely matters and takes room. -->
       <button
         class="row"
-        style:padding-left="{4 + depth * 14}px"
+        style:padding-left="calc(4px + {depth * 1.1}em)"
         title={variable.type ? `${variable.type} ${variable.name}` : variable.name}
         disabled={!variable.expandable}
         onclick={() => debug.toggle(variable)}
       >
         <span class="chevron" class:open class:hidden={!variable.expandable}>
-          <ChevronRight size={13} strokeWidth={2} />
+          <ChevronRight size="1em" strokeWidth={2} />
         </span>
         <span class="name">{variable.name}</span>
         <span class="value" class:changed={variable.changed}>{variable.value}</span>
@@ -85,7 +85,7 @@
     min-width: 0;
     overflow: hidden;
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--debug-text-sm);
     color: var(--text-muted);
     text-overflow: ellipsis;
     white-space: nowrap;

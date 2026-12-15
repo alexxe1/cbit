@@ -5,10 +5,9 @@
   const uid = $props.id();
   const t = $derived(i18n.t.preferences);
   const places = $derived<{ id: RunIn; label: string }[]>([
-    { id: "external", label: t.runExternal },
     { id: "integrated", label: t.runIntegrated },
+    { id: "external", label: t.runExternal },
   ]);
-  // gdb on Windows can't use a console cbit opened, so it always opens one of its own.
 </script>
 
 <div class="grid" role="radiogroup" aria-label={t.runIn}>

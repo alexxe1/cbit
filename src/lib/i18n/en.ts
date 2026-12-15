@@ -34,6 +34,11 @@ export const en = {
     selectAll: "Select all",
     format: "Format code",
   },
+  splitter: {
+    sidebar: "Resize the project tree",
+    bottom: "Resize the bottom panel",
+    debug: "Resize the debug panel",
+  },
   sidebar: {
     noProject: "No project open",
     recent: "Recent projects",

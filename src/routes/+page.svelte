@@ -9,6 +9,8 @@
   import UpdateToast from "$lib/components/UpdateToast.svelte";
   import BottomPanel from "$lib/components/BottomPanel.svelte";
   import DebugPanel from "$lib/components/DebugPanel.svelte";
+  import Splitter from "$lib/components/Splitter.svelte";
+  import { i18n } from "$lib/i18n/i18n.svelte";
   import { debug } from "$lib/debug/debugger.svelte";
   import StatusBar from "$lib/components/StatusBar.svelte";
   import NewDialog from "$lib/components/NewDialog.svelte";
@@ -24,7 +26,7 @@
   import { workspace } from "$lib/editor/workspace.svelte";
   import { build } from "$lib/build/build.svelte";
   import { project } from "$lib/project/project.svelte";
-  import { settings } from "$lib/settings/settings.svelte";
+  import { settings, PANEL_SIZES, type PanelSize } from "$lib/settings/settings.svelte";
   import { loadUserExtensions } from "$lib/settings/extensions";
   import { languageServer, uriToPath } from "$lib/editor/languageServer.svelte";
   import { samePath } from "$lib/editor/workspace.svelte";
@@ -125,14 +127,43 @@
 <!-- Files may have been added or removed outside cbit while it was in the background. -->
 <svelte:window onkeydown={handleShortcut} onfocus={() => project.refresh()} oncontextmenu={onContextMenu} />
 
-<div class="app" class:debugging={debug.active} class:presenting={presentation.active}>
+{#snippet splitter(key: PanelSize, edge: "left" | "right" | "top", label: string)}
+  <Splitter
+    {edge}
+    {label}
+    value={settings.values[key]}
+    min={PANEL_SIZES[key].min}
+    max={PANEL_SIZES[key].max}
+    defaultValue={PANEL_SIZES[key].default}
+    onresize={(size) => (settings.values[key] = size)}
+    oncommit={(size) => settings.set(key, size)}
+  />
+{/snippet}
+
+<div
+  class="app"
+  class:debugging={debug.active}
+  class:presenting={presentation.active}
+  style:--sidebar-width="{settings.values.sidebarWidth}px"
+  style:--bottom-height="{settings.values.bottomHeight}px"
+  style:--debug-width="{settings.values.debugWidth}px"
+>
   <div class="area-toolbar"><Toolbar /></div>
-  <div class="area-sidebar"><Sidebar /></div>
+  <div class="area-sidebar">
+    <Sidebar />
+    {@render splitter("sidebarWidth", "right", i18n.t.splitter.sidebar)}
+  </div>
   <div class="area-editor"><EditorArea /></div>
   {#if debug.active}
-    <div class="area-debug"><DebugPanel /></div>
+    <div class="area-debug">
+      <DebugPanel />
+      {@render splitter("debugWidth", "left", i18n.t.splitter.debug)}
+    </div>
   {/if}
-  <div class="area-bottom"><BottomPanel /></div>
+  <div class="area-bottom">
+    <BottomPanel />
+    {@render splitter("bottomHeight", "top", i18n.t.splitter.bottom)}
+  </div>
   <div class="area-status"><StatusBar /></div>
 </div>
 
@@ -147,14 +178,18 @@
 
 <style>
   .app {
+    /* The saved sizes may not fit a smaller window: the editor always keeps some room. */
+    --sidebar: min(var(--sidebar-width), 40vw);
+    --bottom: min(var(--bottom-height), 60vh);
+    --debug: min(var(--debug-width), 45vw);
     display: grid;
     grid-template-areas:
       "toolbar toolbar"
       "sidebar editor"
       "sidebar bottom"
       "status  status";
-    grid-template-columns: 200px 1fr;
-    grid-template-rows: auto 1fr 170px 26px;
+    grid-template-columns: var(--sidebar) 1fr;
+    grid-template-rows: auto 1fr var(--bottom) 26px;
     gap: var(--gap);
     height: 100vh;
     padding: var(--gap) var(--gap) 2px;
@@ -168,7 +203,7 @@
       "sidebar editor  debug"
       "sidebar bottom  bottom"
       "status  status  status";
-    grid-template-columns: 200px 1fr 260px;
+    grid-template-columns: var(--sidebar) 1fr var(--debug);
   }
 
   /* Presenting: the code gets the width the project tree had. */
@@ -187,7 +222,7 @@
       "editor  debug"
       "bottom  bottom"
       "status  status";
-    grid-template-columns: 1fr 260px;
+    grid-template-columns: 1fr var(--debug);
   }
 
   .app.presenting .area-sidebar {
@@ -203,6 +238,7 @@
 
   /* Grid cells won't shrink below their content by default; this lets inner panels scroll. */
   .app > div {
+    position: relative;
     min-height: 0;
     min-width: 0;
   }

@@ -34,6 +34,11 @@ export const es: Translation = {
     selectAll: "Seleccionar todo",
     format: "Formatear código",
   },
+  splitter: {
+    sidebar: "Cambiar el ancho del árbol del proyecto",
+    bottom: "Cambiar la altura del panel inferior",
+    debug: "Cambiar el ancho del panel de depuración",
+  },
   sidebar: {
     noProject: "No hay un proyecto abierto",
     recent: "Proyectos recientes",
