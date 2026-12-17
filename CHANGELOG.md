@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- The project tree, the bottom panel and the debugger's variables panel can be resized by dragging their edge; double-click it to go back to the original size. cbit remembers the sizes.
+- The debugger's variables and call stack grow and shrink with the code zoom (Ctrl+= and Ctrl+-).
+- New installs run programs in the Terminal tab inside cbit by default; the separate window is still in Preferences > Run.
+- On Windows, the icon in the taskbar is no longer smaller than other programs' icons.
+
 ## 1.3.0
 
 - On Windows, the debugger can run the program in the Terminal tab, as on Linux, instead of a separate window (Preferences > Run > Inside cbit).
