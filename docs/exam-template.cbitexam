@@ -1,0 +1,24 @@
+# Exam file for cbit. Easiest way to make one: Preferences > Exams > Prepare exam.
+# Written by hand, it needs a public_key made by cbit (the passphrase can't be chosen).
+
+title = "Primer parcial"
+subtitle = "Programación 1"
+
+# Local time of the lab computers, "YYYY-MM-DD HH:MM".
+start = "2027-04-20 19:00"
+end = "2027-04-20 21:00"
+
+# Project folder, next to this file. Students start from it and hand it in.
+project = "parcial1"
+
+# Shown when finishing. Leave empty for the default text.
+id_label = "DNI"
+delivery_note = "Sube el archivo .zip al campus de la materia."
+
+# Show the 12-character delivery code after handing in.
+show_code = true
+
+# Other programs on Windows: "close" (default), "simulate" (only logs them) or "off".
+watchdog = "close"
+
+public_key = "cbitkey-..."
