@@ -379,6 +379,7 @@ export const es: Translation = {
     code: "Código de entrega",
     doneNote: "Terminado a las {time}. Anota el código si el profesor lo pide.",
     defaultDelivery: "Entrega el archivo .zip como indique el profesor.",
+    closed: "Se cerró durante el examen: {name}",
     closeCbit: "Cerrar cbit",
     errors: {
       "exam-unreadable": "No se puede leer el archivo del examen.",
@@ -393,6 +394,7 @@ export const es: Translation = {
       "exam-zip": "No se pudo crear el archivo .zip.",
       "exam-outside": "Durante el examen solo se pueden abrir archivos de la carpeta del examen.",
       "exam-not-started": "El examen no está en curso.",
+      "exam-watchdog": "En el archivo del examen, watchdog tiene que ser close, simulate u off: {detail}",
       "exam-passphrase": "La frase no corresponde a este examen.",
     },
     invalidTitle: "No se puede abrir este examen",

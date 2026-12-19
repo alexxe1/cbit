@@ -1,4 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { notice } from "$lib/notice.svelte";
+import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { exit } from "@tauri-apps/plugin-process";
 import { build } from "$lib/build/build.svelte";
 import { project } from "$lib/project/project.svelte";
@@ -47,6 +50,7 @@ class ExamState {
   finishing = $state(false);
   finished = $state.raw<Finished | null>(null);
   lastBuild = $state.raw<{ time: Date; ok: boolean } | null>(null);
+  private stopListening: UnlistenFn | null = null;
 
   /** True when cbit opened as an exam: the start screen takes over. */
   async detect(): Promise<boolean> {
@@ -77,6 +81,9 @@ class ExamState {
     }
     this.active = true;
     settings.examLocked = true;
+    this.stopListening ??= await listen<{ program: string; title: string }>("exam://closed", (event) =>
+      notice.show(format(i18n.t.exam.closed, { name: event.payload.title || event.payload.program })),
+    );
     // Whatever was copied before the exam stays out of it.
     await navigator.clipboard?.writeText("").catch(() => {});
     if (project.current) await project.close();

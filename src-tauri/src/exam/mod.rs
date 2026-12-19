@@ -4,6 +4,7 @@
 pub mod delivery;
 mod keys;
 mod log;
+mod watchdog;
 
 use crate::project::{self, EXTENSION};
 use chrono::NaiveDateTime;
@@ -40,6 +41,9 @@ struct ExamFile {
     id_label: String,
     #[serde(default = "yes")]
     show_code: bool,
+    /// "close" (the default), "simulate" or "off".
+    #[serde(default)]
+    watchdog: String,
 }
 
 fn yes() -> bool {
@@ -57,6 +61,7 @@ struct Exam {
     key: PublicKey,
     start: NaiveDateTime,
     end: NaiveDateTime,
+    watchdog: watchdog::Mode,
     file: ExamFile,
 }
 
@@ -73,6 +78,7 @@ fn load(path: &Path) -> Result<Exam, String> {
         return Err(format!("exam-time:{}", file.end));
     }
     let key = keys::parse_public_key(&file.public_key).ok_or("exam-key")?;
+    let watchdog = watchdog::Mode::parse(&file.watchdog).ok_or_else(|| format!("exam-watchdog:{}", file.watchdog))?;
     let folder = path.parent().ok_or("exam-unreadable")?.to_path_buf();
     let relative = Path::new(file.project.trim());
     let inside = relative.components().all(|c| matches!(c, std::path::Component::Normal(_)));
@@ -87,7 +93,7 @@ fn load(path: &Path) -> Result<Exam, String> {
         .map(|item| item.path())
         .find(|p| project::has_extension(p, &[EXTENSION]))
         .ok_or_else(|| format!("exam-project:{}", file.project))?;
-    Ok(Exam { path: path.to_path_buf(), folder, project_dir, project_file, hash: keys::sha256_hex(&bytes), key, start, end, file })
+    Ok(Exam { path: path.to_path_buf(), folder, project_dir, project_file, hash: keys::sha256_hex(&bytes), key, start, end, watchdog, file })
 }
 
 /// Saved per exam, in cbit's data folder and next to the .cbitexam. Never blocks anything: another
@@ -186,6 +192,8 @@ fn info(exam: &Exam, progress: &Progress) -> ExamInfo {
 struct Session {
     exam: Exam,
     log: Log,
+    /// Stops when the session ends.
+    _watch: Option<watchdog::Watch>,
 }
 
 #[derive(Default)]
@@ -277,7 +285,8 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String) -> Resu
     let root = fs::canonicalize(&exam.project_dir).map_err(|e| e.to_string())?;
     *ACTIVE_ROOT.write().unwrap_or_else(PoisonError::into_inner) = Some(root);
     let result = info(&exam, &progress);
-    *state.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Session { exam, log });
+    let watch = watchdog::start(app.clone(), exam.watchdog, exam.project_dir.clone());
+    *state.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Session { exam, log, _watch: watch });
     Ok(result)
 }
 

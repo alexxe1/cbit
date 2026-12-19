@@ -339,7 +339,7 @@ mod tests {
     fn a_delivery_reviews_clean_and_edits_after_it_show() {
         let dir = exam_folder("deliver", "2020-01-01 00:00", "2999-01-01 00:00");
         let exam = load(&dir.join("Primer parcial.cbitexam")).unwrap();
-        let mut session = Session { log: Log::open(&exam.folder, exam.key.clone()), exam };
+        let mut session = Session { log: Log::open(&exam.folder, exam.key.clone()), exam, _watch: None };
         session.log.write(Event::Started { resumed: false, finished_before: None, changed: Vec::new() });
         session.log.write(Event::Build { ok: true, files: source_texts(&session.exam.project_dir) });
         let hashes = file_hashes(&session.exam.project_dir);

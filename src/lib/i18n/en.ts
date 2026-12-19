@@ -379,6 +379,7 @@ export const en = {
     code: "Delivery code",
     doneNote: "Finished at {time}. Write down the code if your teacher asks for it.",
     defaultDelivery: "Hand in the .zip file as your teacher says.",
+    closed: "Closed during the exam: {name}",
     closeCbit: "Close cbit",
     errors: {
       "exam-unreadable": "The exam file can't be read.",
@@ -393,6 +394,7 @@ export const en = {
       "exam-zip": "The .zip file couldn't be created.",
       "exam-outside": "During the exam, only files in the exam folder can be opened.",
       "exam-not-started": "The exam isn't in progress.",
+      "exam-watchdog": "The exam file's watchdog must be close, simulate or off: {detail}",
       "exam-passphrase": "The passphrase doesn't match this exam.",
     },
     invalidTitle: "This exam can't be opened",
