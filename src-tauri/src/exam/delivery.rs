@@ -82,21 +82,7 @@ fn file_name_part(text: &str) -> String {
     let folded: String = text
         .trim()
         .chars()
-        .map(|c| match c {
-            'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
-            'é' | 'è' | 'ë' | 'ê' => 'e',
-            'í' | 'ì' | 'ï' | 'î' => 'i',
-            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
-            'ú' | 'ù' | 'ü' | 'û' => 'u',
-            'Á' | 'À' | 'Ä' | 'Â' | 'Ã' => 'A',
-            'É' | 'È' | 'Ë' | 'Ê' => 'E',
-            'Í' | 'Ì' | 'Ï' | 'Î' => 'I',
-            'Ó' | 'Ò' | 'Ö' | 'Ô' | 'Õ' => 'O',
-            'Ú' | 'Ù' | 'Ü' | 'Û' => 'U',
-            'ñ' => 'n',
-            'Ñ' => 'N',
-            'ç' => 'c',
-            'Ç' => 'C',
+        .map(|c| match keys::fold_accent(c) {
             c if c.is_ascii_alphanumeric() => c,
             _ => ' ',
         })
@@ -185,7 +171,7 @@ pub fn exam_finish(
     Ok(Finished { zip: zip.to_string_lossy().into_owned(), code, finished })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct NewExam {
     project_dir: String,
@@ -194,7 +180,10 @@ pub struct NewExam {
     end: String,
     id_label: String,
     delivery_note: String,
+    show_code: bool,
     watchdog: String,
+    /// Of the interface: the passphrase's words are in it.
+    language: String,
 }
 
 #[derive(Serialize)]
@@ -224,7 +213,7 @@ pub async fn exam_create(exam: NewExam) -> Result<Created, String> {
         super::parse_time(time)?;
     }
 
-    let passphrase = keys::new_passphrase();
+    let passphrase = keys::new_passphrase(&exam.language);
     let key = keys::public_key_text(&keys::secret_key(&passphrase).public_key());
     let mut doc = toml_edit::DocumentMut::new();
     doc["title"] = toml_edit::value(exam.title.trim());
@@ -237,11 +226,15 @@ pub async fn exam_create(exam: NewExam) -> Result<Created, String> {
     if !exam.delivery_note.trim().is_empty() {
         doc["delivery_note"] = toml_edit::value(exam.delivery_note.trim());
     }
-    doc["show_code"] = toml_edit::value(true);
+    doc["show_code"] = toml_edit::value(exam.show_code);
     doc["watchdog"] = toml_edit::value(exam.watchdog.trim());
     doc["public_key"] = toml_edit::value(key);
 
     let path = folder.join(format!("{file_name}.{}", super::EXAM_EXTENSION));
+    // Replacing one would lose the passphrase that reads what was already handed in.
+    if path.exists() {
+        return Err(format!("exam-exists:{}", path.file_name().unwrap_or_default().to_string_lossy()));
+    }
     fs::write(&path, doc.to_string()).map_err(|e| e.to_string())?;
     super::load(&path)?; // what it wrote has to open
     Ok(Created { path: path.to_string_lossy().into_owned(), passphrase })
@@ -386,7 +379,7 @@ mod tests {
     fn a_delivery_reviews_clean_and_edits_after_it_show() {
         let dir = exam_folder("deliver", "2020-01-01 00:00", "2999-01-01 00:00");
         let exam = load(&dir.join("Primer parcial.cbitexam")).unwrap();
-        let mut session = Session { log: Log::open(&exam.folder, exam.key.clone()), exam, _watch: None };
+        let mut session = Session { log: Log::open(&exam.data_dir(), exam.key.clone()), exam, _watch: None };
         session.log.write(Event::Started { resumed: false, finished_before: None, changed: Vec::new() });
         session.log.write(Event::Build { ok: true, files: source_texts(&session.exam.project_dir) });
         let hashes = file_hashes(&session.exam.project_dir);
@@ -426,10 +419,17 @@ mod tests {
             end: "2027-06-01 21:00".into(),
             id_label: "Legajo".into(),
             delivery_note: "Súbelo al campus \"Tarea 2\".".into(),
+            show_code: false,
             watchdog: "simulate".into(),
+            language: "es".into(),
         };
+        let again = exam.clone();
         let created = tauri::async_runtime::block_on(exam_create(exam)).unwrap();
         let loaded = load(Path::new(&created.path)).unwrap();
+        assert!(!loaded.file.show_code);
+        assert_eq!(created.passphrase.split(' ').count(), 5);
+        let second = tauri::async_runtime::block_on(exam_create(again));
+        assert!(matches!(second, Err(e) if e.starts_with("exam-exists:")));
         assert_eq!(loaded.file.id_label, "Legajo");
         assert_eq!(loaded.file.delivery_note, "Súbelo al campus \"Tarea 2\".");
         assert_eq!(keys::secret_key(&created.passphrase).public_key(), loaded.key);

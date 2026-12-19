@@ -84,7 +84,7 @@
           {resuming ? t.resume : t.start}
         </button>
       </div>
-      <p class="hint">{t.quitLogged}</p>
+      {#if !exam.openedHere}<p class="hint">{t.quitLogged}</p>{/if}
     </div>
   {/if}
 </div>

@@ -9,10 +9,16 @@ use crypto_box::{PublicKey, SecretKey};
 use sha2::{Digest, Sha256};
 
 const KEY_PREFIX: &str = "cbitkey-";
-/// Crockford's base32: no I, L, O or U, so a passphrase or code read aloud can't be mistyped.
+/// Crockford's base32: no I, L, O or U, so a code read aloud can't be mistyped.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-/// Fixed on purpose: the passphrase is random (80 bits), so a per-exam salt adds nothing.
+/// Fixed on purpose: the passphrase is random (55 bits, slowed down by Argon2), so a per-exam
+/// salt adds nothing.
 const SALT: &[u8] = b"cbit exam key v1";
+const PASSPHRASE_WORDS: usize = 5;
+/// The BIP-39 lists (MIT): 2048 common words each, easy to dictate, and no two share their
+/// first four letters.
+const ENGLISH: &str = include_str!("words/english.txt");
+const SPANISH: &str = include_str!("words/spanish.txt");
 
 pub fn sha256_hex(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
@@ -37,24 +43,46 @@ fn base32_groups(bytes: &[u8], chars: usize) -> String {
     out
 }
 
-/// 16 characters, 80 random bits: "7KQD-M2XF-9HRA-P4TW".
-pub fn new_passphrase() -> String {
-    let mut bytes = [0u8; 10];
-    OsRng.fill_bytes(&mut bytes);
-    base32_groups(&bytes, 16)
+/// Five words in the interface language: "abeja grano techo vuelo ancla".
+pub fn new_passphrase(language: &str) -> String {
+    let list = if language.starts_with("es") { SPANISH } else { ENGLISH };
+    let words: Vec<&str> = list.lines().map(str::trim).filter(|w| !w.is_empty()).collect();
+    (0..PASSPHRASE_WORDS)
+        // 2048 divides 2^32, so the remainder picks every word equally.
+        .map(|_| words[OsRng.next_u32() as usize % words.len()])
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
-/// Case, dashes and spaces don't matter, and the letters base32 leaves out read as what they look like.
+/// Accents and "ñ" as plain letters, so a passphrase typed without them still works.
+pub fn fold_accent(c: char) -> char {
+    match c {
+        'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        'Á' | 'À' | 'Ä' | 'Â' | 'Ã' => 'A',
+        'É' | 'È' | 'Ë' | 'Ê' => 'E',
+        'Í' | 'Ì' | 'Ï' | 'Î' => 'I',
+        'Ó' | 'Ò' | 'Ö' | 'Ô' | 'Õ' => 'O',
+        'Ú' | 'Ù' | 'Ü' | 'Û' => 'U',
+        'ñ' => 'n',
+        'Ñ' => 'N',
+        'ç' => 'c',
+        'Ç' => 'C',
+        c => c,
+    }
+}
+
+/// Case, accents and what separates the words don't matter.
 fn normalize(passphrase: &str) -> String {
-    passphrase
+    let folded: String = passphrase
         .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| match c.to_ascii_uppercase() {
-            'O' => '0',
-            'I' | 'L' => '1',
-            c => c,
-        })
-        .collect()
+        .map(|c| fold_accent(c).to_ascii_lowercase())
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
+        .collect();
+    folded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 pub fn secret_key(passphrase: &str) -> SecretKey {
@@ -95,18 +123,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn passphrases_are_four_groups_of_four() {
-        let passphrase = new_passphrase();
-        assert_eq!(passphrase.len(), 19);
-        assert_eq!(passphrase.split('-').count(), 4);
-        assert_ne!(passphrase, new_passphrase());
+    fn passphrases_are_five_words_from_the_list() {
+        let passphrase = new_passphrase("es");
+        let words: Vec<&str> = passphrase.split(' ').collect();
+        assert_eq!(words.len(), 5);
+        assert!(words.iter().all(|w| SPANISH.lines().any(|line| line == *w)));
+        assert!(new_passphrase("en").split(' ').all(|w| ENGLISH.lines().any(|line| line == w)));
+        assert_ne!(passphrase, new_passphrase("es"));
     }
 
     #[test]
     fn the_same_passphrase_gives_the_same_key_however_it_is_typed() {
-        let a = secret_key("7KQD-M2XF-9HRA-P4TW").public_key();
-        let b = secret_key("7kqd m2xf 9hra p4tw").public_key();
-        let c = secret_key("7KQD-M2XF-9HRA-P4TV").public_key();
+        let a = secret_key("ábaco grúa niño techo vuelo").public_key();
+        let b = secret_key("  Abaco-GRUA nino,techo   vuelo ").public_key();
+        let c = secret_key("ábaco grúa niño techo vuela").public_key();
         assert_eq!(a, b);
         assert_ne!(a, c);
     }

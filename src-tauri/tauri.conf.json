@@ -50,6 +50,15 @@
         ]
       }
     },
+    "fileAssociations": [
+      {
+        "ext": ["cbitexam"],
+        "name": "cbit exam",
+        "description": "cbit exam",
+        "role": "Viewer",
+        "mimeType": "application/x-cbitexam"
+      }
+    ],
     "category": "DeveloperTool",
     "shortDescription": "A lightweight C IDE for students",
     "licenseFile": "../LICENSE"

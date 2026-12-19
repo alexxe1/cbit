@@ -1,75 +1,108 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { examTools } from "$lib/exam/examTools.svelte";
   import { examErrorText } from "$lib/exam/errors";
   import { pickFolder } from "$lib/fileDialogs";
+  import { project } from "$lib/project/project.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.examTools);
   const open = $derived(examTools.mode === "prepare");
 
+  const DAYS_AHEAD = 120;
+  const DURATIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+
   let projectDir = $state("");
   let title = $state("");
-  let start = $state("");
-  let end = $state("");
+  /** "2027-04-20" */
+  let day = $state("");
+  /** "19:00" */
+  let time = $state("");
+  let minutes = $state(120);
   let idLabel = $state("");
   let deliveryNote = $state("");
+  let showCode = $state(true);
   let watchdog = $state<"close" | "simulate">("close");
   let creating = $state(false);
   let error = $state<string | null>(null);
   let created = $state.raw<{ path: string; passphrase: string } | null>(null);
+
+  const two = (n: number) => String(n).padStart(2, "0");
+  const dayText = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  const timeText = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`;
+
+  function startDate() {
+    const [y, m, d] = day.split("-").map(Number);
+    const [h, min] = time.split(":").map(Number);
+    return new Date(y, m - 1, d, h, min);
+  }
+  const endDate = $derived(day && time ? new Date(startDate().getTime() + minutes * 60_000) : null);
+
+  const days = $derived.by(() => {
+    const formatter = new Intl.DateTimeFormat(i18n.code, { weekday: "long", day: "numeric", month: "long" });
+    const today = new Date();
+    return Array.from({ length: DAYS_AHEAD }, (_, i) => {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+      return { value: dayText(date), label: formatter.format(date) };
+    });
+  });
+  const times = Array.from({ length: 96 }, (_, i) => `${two(Math.floor(i / 4))}:${two((i % 4) * 15)}`);
+
+  function durationText(total: number) {
+    const [h, m] = [Math.floor(total / 60), total % 60];
+    if (!h) return format(t.durationMinutes, { m });
+    return m ? format(t.durationHoursMinutes, { h, m }) : format(t.durationHours, { h });
+  }
+
+  /** From the next half hour: a teacher usually only moves the day. */
+  function suggestStart() {
+    const from = new Date();
+    from.setSeconds(0, 0);
+    from.setMinutes(from.getMinutes() < 30 ? 30 : 60);
+    day = dayText(from);
+    time = timeText(from);
+  }
 
   $effect(() => {
     if (open && !dialog.open) {
       created = null;
       error = null;
       idLabel ||= i18n.t.exam.defaultIdLabel;
-      if (!start) suggestTimes();
+      projectDir ||= project.current?.root ?? "";
+      if (!day) suggestStart();
       dialog.showModal();
     } else if (!open && dialog.open) dialog.close();
   });
 
   async function chooseFolder() {
-    const folder = await pickFolder(projectDir || undefined);
+    const folder = await pickFolder(projectDir || project.current?.root || undefined);
     if (folder) projectDir = folder;
   }
 
-  /**
-   * Typing a date into WebKitGTK's datetime field is clumsy: start from the next half hour and a
-   * two-hour exam, so the teacher only adjusts.
-   */
-  function suggestTimes() {
-    const from = new Date();
-    from.setSeconds(0, 0);
-    from.setMinutes(from.getMinutes() < 30 ? 30 : 60);
-    start = toInput(from);
-    end = toInput(new Date(from.getTime() + 2 * 60 * 60 * 1000));
-  }
-
-  function toInput(date: Date) {
-    const two = (n: number) => String(n).padStart(2, "0");
-    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`;
-  }
-
-  /** The date input gives "2027-04-20T19:00"; the exam file uses a space. */
-  const fromInput = (value: string) => value.replace("T", " ");
-
   async function create(event: SubmitEvent) {
     event.preventDefault();
-    if (!projectDir || !title.trim() || !start || !end) {
+    if (!projectDir || !title.trim() || !endDate) {
       error = examErrorText("exam-details");
-      return;
-    }
-    if (end <= start) {
-      error = t.endBeforeStart;
       return;
     }
     creating = true;
     error = null;
+    const stamp = (date: Date) => `${dayText(date)} ${timeText(date)}`;
     try {
       created = await invoke("exam_create", {
-        exam: { projectDir, title, start: fromInput(start), end: fromInput(end), idLabel, deliveryNote, watchdog },
+        exam: {
+          projectDir,
+          title,
+          start: stamp(startDate()),
+          end: stamp(endDate),
+          idLabel,
+          deliveryNote,
+          showCode,
+          watchdog,
+          language: i18n.code,
+        },
       });
     } catch (reason) {
       error = examErrorText(reason);
@@ -82,7 +115,10 @@
   {#if created}
     <h2 id="exam-prepare-title">{t.passphraseTitle}</h2>
     <p class="label">{t.savedAt}</p>
-    <p class="mono path">{created.path}</p>
+    <div class="row">
+      <p class="mono path">{created.path}</p>
+      <button class="secondary" onclick={() => created && revealItemInDir(created.path)}>{t.reveal}</button>
+    </div>
     <p class="label">{t.passphrase}</p>
     <p class="passphrase">{created.passphrase}</p>
     <p class="note warning">{t.passphraseKeep}</p>
@@ -98,16 +134,48 @@
         <span class="label">{t.projectFolder}</span>
         <div class="row">
           <span class="mono path" class:muted={!projectDir}>{projectDir || t.noFolder}</span>
+          {#if project.current && project.current.root !== projectDir}
+            <button type="button" class="secondary" onclick={() => (projectDir = project.current!.root)}>
+              {t.openProject}
+            </button>
+          {/if}
           <button type="button" class="secondary" onclick={chooseFolder}>{t.chooseFolder}</button>
         </div>
       </div>
       <label class="field">{t.title}<input bind:value={title} placeholder={t.titlePlaceholder} /></label>
+      <label class="field">
+        {t.day}
+        <select bind:value={day}>
+          {#each days as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
+        </select>
+      </label>
       <div class="pair">
-        <label class="field">{t.start}<input type="datetime-local" bind:value={start} /></label>
-        <label class="field">{t.end}<input type="datetime-local" bind:value={end} /></label>
+        <label class="field">
+          {t.start}
+          <select bind:value={time}>
+            {#each times as option (option)}<option value={option}>{option}</option>{/each}
+          </select>
+        </label>
+        <label class="field">
+          {t.duration}
+          <select bind:value={minutes}>
+            {#each DURATIONS as option (option)}<option value={option}>{durationText(option)}</option>{/each}
+          </select>
+        </label>
       </div>
+      {#if endDate}
+        <p class="ends">
+          {format(endDate.toDateString() === startDate().toDateString() ? t.endsAt : t.endsNextDay, {
+            time: timeText(endDate),
+          })}
+        </p>
+      {/if}
       <label class="field">{t.idLabel}<input bind:value={idLabel} /></label>
       <label class="field">{t.deliveryNote}<input bind:value={deliveryNote} placeholder={t.deliveryPlaceholder} /></label>
+      <label class="check">
+        <input type="checkbox" bind:checked={showCode} />
+        <span>{t.showCode}<span class="hint">{t.showCodeHint}</span></span>
+      </label>
       <label class="field">
         {t.watchdog}
         <select bind:value={watchdog}>
@@ -170,6 +238,33 @@
     min-width: 0;
     font-size: var(--text-base);
     color: var(--text);
+  }
+
+  .ends {
+    margin: -4px 0 12px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: var(--text-base);
+    cursor: pointer;
+  }
+
+  .check input {
+    width: auto;
+    margin: 3px 0 0;
+    accent-color: var(--text);
+  }
+
+  .check .hint {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
   }
 
   .pair {

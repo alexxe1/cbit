@@ -48,6 +48,8 @@ class ExamState {
   /** Shown in place of the start screen when the .cbitexam can't be used. */
   error = $state<string | null>(null);
   finishing = $state(false);
+  /** Opened from cbit's own Open dialog (a teacher trying it out): leaving just goes back. */
+  openedHere = $state(false);
   finished = $state.raw<Finished | null>(null);
   lastBuild = $state.raw<{ time: Date; ok: boolean } | null>(null);
   private stopListening: UnlistenFn | null = null;
@@ -59,6 +61,12 @@ class ExamState {
     if (!path) return false;
     await this.load(path);
     return true;
+  }
+
+  /** A .cbitexam picked in the Open dialog. */
+  async openFile(path: string) {
+    this.openedHere = true;
+    await this.load(path);
   }
 
   async load(path: string) {
@@ -93,6 +101,12 @@ class ExamState {
 
   /** Leaving from the start screen: noted in the log. */
   async quit() {
+    if (this.openedHere) {
+      this.info = null;
+      this.error = null;
+      this.openedHere = false;
+      return;
+    }
     if (this.info) await invoke("exam_quit", { path: this.info.path }).catch(() => {});
     await exit(0);
   }

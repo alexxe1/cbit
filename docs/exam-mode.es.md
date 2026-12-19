@@ -50,11 +50,17 @@ flowchart TD
    Si hay consigna o material, ponlo como `.txt` o `.md` dentro del proyecto.
 2. En cbit: **Preferencias → Exámenes → Preparar examen…**
 3. Elige la carpeta del proyecto y completa título, horario, el nombre del campo de identificación
-   (por ejemplo "DNI" o "Legajo") y cómo se entrega.
+   (por ejemplo "DNI" o "Legajo"), cómo se entrega y si se muestra el código de entrega. El
+   horario se elige con día, hora de inicio y duración.
 4. **Crear examen** guarda `<título>.cbitexam` junto a la carpeta del proyecto y muestra una
-   **frase** como `B5Y2-H8K6-54JR-GVGQ`. Anótala: sin ella no se pueden leer los registros y cbit
+   **frase** de cinco palabras, como `cobre lápiz ruina trucha vapor` (no importan las mayúsculas
+   ni los acentos). Anótala: sin ella no se pueden leer los registros y cbit
    no la guarda en ningún lado.
 5. Guarda una copia del `.cbitexam` para ti. Al revisar, cada entrega se compara contra ella.
+
+Para probarlo, abre el `.cbitexam` con **Abrir** en una **copia** de la carpeta: la prueba deja
+el registro en el proyecto (en la carpeta oculta `.cbit-exam`). En la pantalla de inicio,
+Salir vuelve a cbit sin anotar nada.
 
 Para escribirlo a mano hay una plantilla en [`exam-template.cbitexam`](exam-template.cbitexam),
 pero la clave pública (`public_key`) siempre la genera cbit.
@@ -84,6 +90,7 @@ Examen/
 ```
 
 cbit busca el `.cbitexam` en su propia carpeta y en la de arriba (tiene que haber uno solo).
+Con cbit instalado, también se abre con doble clic sobre el `.cbitexam`.
 También se le puede pasar la ruta del `.cbitexam` como argumento (`cbit.exe "Primer parcial.cbitexam"`).
 
 Si la misma computadora se usa en varios turnos, copia la carpeta de nuevo para cada turno: cbit
@@ -100,6 +107,8 @@ avisa si el examen ya se terminó ahí, pero no lo bloquea.
 - **Terminar examen** pide la identificación, apellido y nombre y crea
   `DNI_Apellido_Nombre.zip` en el Escritorio (o en la carpeta del examen si no hay Escritorio). El
   zip tiene el proyecto, el `.cbitexam` y el registro `exam.cbitlog`.
+- Lo que cbit guarda para sí (el registro y el estado) va en la carpeta `.cbit-exam` dentro del
+  proyecto, que no aparece en el árbol.
 
 ### El código de entrega
 

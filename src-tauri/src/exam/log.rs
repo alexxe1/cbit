@@ -71,6 +71,9 @@ impl Log {
         let entry = Entry { n: self.next, time: now(), prev: self.prev.clone(), event };
         let json = serde_json::to_vec(&entry).expect("entries serialize");
         let line = STANDARD.encode(keys::seal(&self.key, &json));
+        if let Some(dir) = self.path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
         let written = OpenOptions::new()
             .create(true)
             .append(true)

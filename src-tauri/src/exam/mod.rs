@@ -21,7 +21,9 @@ use log::{Event, Log};
 pub const EXAM_EXTENSION: &str = "cbitexam";
 const TIME_FORMAT: &str = "%Y-%m-%d %H:%M";
 const STATE_FILE: &str = "exams.json";
-const LOCAL_STATE_FILE: &str = ".cbitexam-state.json";
+/// Inside the project, hidden from the tree (a dot folder): what cbit keeps for itself.
+const DATA_DIR: &str = ".cbit-exam";
+const LOCAL_STATE_FILE: &str = "state.json";
 
 /// What the teacher writes. Everything the student reads comes from here, so nothing in cbit is
 /// tied to one university.
@@ -44,6 +46,12 @@ struct ExamFile {
     /// "close" (the default), "simulate" or "off".
     #[serde(default)]
     watchdog: String,
+}
+
+impl Exam {
+    fn data_dir(&self) -> PathBuf {
+        self.project_dir.join(DATA_DIR)
+    }
 }
 
 fn yes() -> bool {
@@ -116,7 +124,7 @@ fn read_progress(app: &AppHandle, exam: &Exam) -> Progress {
         .and_then(|path| fs::read_to_string(path).ok())
         .and_then(|text| serde_json::from_str::<BTreeMap<String, Progress>>(&text).ok())
         .and_then(|mut all| all.remove(&exam.hash));
-    let local: Option<Progress> = fs::read_to_string(exam.folder.join(LOCAL_STATE_FILE))
+    let local: Option<Progress> = fs::read_to_string(exam.data_dir().join(LOCAL_STATE_FILE))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok());
     // Whichever says more: a profile reset loses one, a fresh copy of the folder the other.
@@ -136,7 +144,8 @@ fn write_progress(app: &AppHandle, exam: &Exam, progress: &Progress) {
         }
         let _ = fs::write(&path, serde_json::to_string_pretty(&all).unwrap_or_default());
     }
-    let _ = fs::write(exam.folder.join(LOCAL_STATE_FILE), serde_json::to_string_pretty(progress).unwrap_or_default());
+    let _ = fs::create_dir_all(exam.data_dir());
+    let _ = fs::write(exam.data_dir().join(LOCAL_STATE_FILE), serde_json::to_string_pretty(progress).unwrap_or_default());
 }
 
 #[derive(Serialize)]
@@ -280,7 +289,7 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String) -> Resu
     progress.files = delivery::file_hashes(&exam.project_dir);
     write_progress(&app, &exam, &progress);
 
-    let mut log = Log::open(&exam.folder, exam.key.clone());
+    let mut log = Log::open(&exam.data_dir(), exam.key.clone());
     log.write(Event::Started { resumed, finished_before, changed });
     let root = fs::canonicalize(&exam.project_dir).map_err(|e| e.to_string())?;
     *ACTIVE_ROOT.write().unwrap_or_else(PoisonError::into_inner) = Some(root);
@@ -305,7 +314,7 @@ fn changed_files(before: &BTreeMap<String, String>, after: &BTreeMap<String, Str
 #[tauri::command]
 pub fn exam_quit(path: String) -> Result<(), String> {
     let exam = load(Path::new(&path))?;
-    Log::open(&exam.folder, exam.key.clone()).write(Event::Quit);
+    Log::open(&exam.data_dir(), exam.key.clone()).write(Event::Quit);
     Ok(())
 }
 

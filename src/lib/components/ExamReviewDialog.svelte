@@ -162,7 +162,7 @@
       </div>
       <label class="field">
         {t.passphraseInput}
-        <input bind:value={passphrase} class="mono" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" />
+        <input bind:value={passphrase} class="mono" autocomplete="off" spellcheck="false" placeholder={t.passphrasePlaceholder} />
       </label>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="actions">
@@ -211,7 +211,7 @@
                 {#each warnings(e) as warning}<span class="bad warning">{warning}</span>{/each}
                 {#if e.kind === "build"}
                   <details class="code">
-                    <summary>{t.showCode}</summary>
+                    <summary>{t.viewCode}</summary>
                     {#each Object.entries(e.files as Record<string, string>) as [name, text] (name)}
                       <p class="mono name">{name}</p>
                       <pre>{text}</pre>

@@ -23,3 +23,12 @@ Code completion, documentation and errors as you type.
 - Project: https://clangd.llvm.org
 - Source code: https://github.com/llvm/llvm-project/tree/llvmorg-23.1.0
 - License: Apache License 2.0 with LLVM Exceptions, in `toolchain/clangd/LICENSE.TXT`.
+
+## BIP-39 word lists (inside cbit)
+
+The English and Spanish word lists used for exam passphrases
+(`src-tauri/src/exam/words/`), from Bitcoin Improvement Proposal 39 by Marek Palatinus,
+Pavol Rusnak, Aaron Voisine and Sean Bowe.
+
+- Source: https://github.com/bitcoin/bips/tree/master/bip-0039
+- License: MIT License.

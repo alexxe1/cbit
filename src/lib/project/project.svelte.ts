@@ -69,16 +69,29 @@ class ProjectState {
     const projects = { name: t.cbitProjects, extensions: ["cbit"] };
     const imports = { name: t.importable, extensions: ["zip", "cbp"] };
     const sources = { name: t.cFiles, extensions: ["c", "h", "cpp", "hpp", "cc"] };
+    const exams = { name: t.examFiles, extensions: ["cbitexam"] };
     const filters = projectsOnly
       ? [{ name: t.allProjects, extensions: ["cbit", ...imports.extensions] }, projects, imports]
       : [
-          { name: t.projectsAndFiles, extensions: ["cbit", ...imports.extensions, ...sources.extensions] },
+          {
+            name: t.projectsAndFiles,
+            extensions: ["cbit", ...imports.extensions, ...sources.extensions, ...exams.extensions],
+          },
           projects,
           imports,
           sources,
+          exams,
         ];
 
     const paths = await pickFiles({ multiple: !projectsOnly, filters });
+
+    const examFile = paths.find((p) => /\.cbitexam$/i.test(p));
+    if (examFile) {
+      // Imported here to avoid a cycle: the exam module opens projects.
+      const { exam } = await import("$lib/exam/exam.svelte");
+      await exam.openFile(examFile);
+      return;
+    }
 
     const projectFile = paths.find((p) => /\.(cbit|cbp|zip)$/i.test(p));
     if (projectFile) await this.openAny(projectFile);
