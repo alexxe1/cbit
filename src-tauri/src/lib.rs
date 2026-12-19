@@ -110,7 +110,7 @@ pub fn run() {
             exam::exam_build,
             exam::exam_suspend,
             exam::delivery::exam_finish,
-            exam::delivery::exam_prepare,
+            exam::delivery::exam_create,
             exam::delivery::exam_review,
             flatpak
         ])

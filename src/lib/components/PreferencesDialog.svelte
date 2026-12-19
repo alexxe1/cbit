@@ -8,6 +8,7 @@
   import { format } from "$lib/i18n/i18n.svelte";
   import { updates } from "$lib/updates.svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import { examTools } from "$lib/exam/examTools.svelte";
 
   const REPOSITORY = "https://github.com/alexxe1/cbit";
   import LanguageChoice from "./settings/LanguageChoice.svelte";
@@ -27,6 +28,7 @@
     { id: "errors", label: t.errors },
     { id: "compiler", label: t.compiler },
     ...(settings.flatpak ? [] : [{ id: "run" as const, label: t.run }]),
+    ...(settings.examLocked ? [] : [{ id: "exams" as const, label: i18n.t.examTools.section }]),
     { id: "about", label: t.about },
   ]);
 
@@ -49,6 +51,11 @@
       default: return "";
     }
   });
+
+  function openExamTool(mode: "prepare" | "review") {
+    preferences.close();
+    examTools.show(mode);
+  }
 
   function openFolder() {
     if (settings.configFolder && !settings.examLocked) revealItemInDir(joinPath(settings.configFolder, "themes"));
@@ -96,6 +103,13 @@
       {:else if preferences.section === "run"}
         <h3>{t.runIn}</h3>
         <RunChoice />
+      {:else if preferences.section === "exams"}
+        <h3>{i18n.t.examTools.section}</h3>
+        <p class="hint">{i18n.t.examTools.explain}</p>
+        <div class="buttons">
+          <button class="secondary" onclick={() => openExamTool("prepare")}>{i18n.t.examTools.prepare}</button>
+          <button class="secondary" onclick={() => openExamTool("review")}>{i18n.t.examTools.review}</button>
+        </div>
       {:else}
         <h3>cbit {updates.current ?? ""}</h3>
         <p class="about">{format(t.madeBy, { author: "alexe1" })}</p>
@@ -274,5 +288,11 @@
 
   .secondary:hover {
     background: var(--hover);
+  }
+
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 </style>

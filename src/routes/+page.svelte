@@ -38,6 +38,8 @@
   import { exam } from "$lib/exam/exam.svelte";
   import ExamStart from "$lib/components/ExamStart.svelte";
   import ExamFinishDialog from "$lib/components/ExamFinishDialog.svelte";
+  import ExamPrepareDialog from "$lib/components/ExamPrepareDialog.svelte";
+  import ExamReviewDialog from "$lib/components/ExamReviewDialog.svelte";
 
   let tempFolder: string | null = null;
   const UPDATE_CHECK_DELAY_MS = 5000;
@@ -184,6 +186,8 @@
 <NoticeToast />
 <ImportDialog />
 <ExamFinishDialog />
+<ExamPrepareDialog />
+<ExamReviewDialog />
 {#if (exam.info || exam.error) && !exam.active && !exam.finished}
   <ExamStart />
 {/if}

@@ -65,7 +65,7 @@ struct Exam {
     file: ExamFile,
 }
 
-fn parse_time(text: &str) -> Result<NaiveDateTime, String> {
+pub(crate) fn parse_time(text: &str) -> Result<NaiveDateTime, String> {
     NaiveDateTime::parse_from_str(text.trim(), TIME_FORMAT).map_err(|_| format!("exam-time:{text}"))
 }
 

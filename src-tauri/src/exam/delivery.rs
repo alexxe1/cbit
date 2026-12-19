@@ -3,7 +3,7 @@
 use super::log::{self, Entry, Event};
 use super::{ExamState, end_session, keys, load, read_progress, write_progress};
 use crate::project::{self, Hidden};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -185,19 +185,66 @@ pub fn exam_finish(
     Ok(Finished { zip: zip.to_string_lossy().into_owned(), code, finished })
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct NewKey {
-    passphrase: String,
-    public_key: String,
+pub struct NewExam {
+    project_dir: String,
+    title: String,
+    start: String,
+    end: String,
+    id_label: String,
+    delivery_note: String,
+    watchdog: String,
 }
 
-/// For a teacher preparing an exam: a fresh passphrase and the public key that goes in the file.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Created {
+    path: String,
+    passphrase: String,
+}
+
+/// For a teacher: writes the .cbitexam next to the project folder, with a fresh key pair whose
+/// passphrase only the teacher gets to see.
 #[tauri::command]
-pub async fn exam_prepare() -> NewKey {
+pub async fn exam_create(exam: NewExam) -> Result<Created, String> {
+    let project_dir = PathBuf::from(&exam.project_dir);
+    let has_project = fs::read_dir(&project_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .any(|item| project::has_extension(&item.path(), &[project::EXTENSION]));
+    let folder = project_dir.parent().filter(|_| has_project).ok_or_else(|| format!("exam-project:{}", exam.project_dir))?;
+    let project_name = project_dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let file_name = file_name_part(&exam.title);
+    if file_name.is_empty() {
+        return Err("exam-details".into());
+    }
+    for time in [&exam.start, &exam.end] {
+        super::parse_time(time)?;
+    }
+
     let passphrase = keys::new_passphrase();
-    let key = keys::secret_key(&passphrase).public_key();
-    NewKey { public_key: keys::public_key_text(&key), passphrase }
+    let key = keys::public_key_text(&keys::secret_key(&passphrase).public_key());
+    let mut doc = toml_edit::DocumentMut::new();
+    doc["title"] = toml_edit::value(exam.title.trim());
+    doc["start"] = toml_edit::value(exam.start.trim());
+    doc["end"] = toml_edit::value(exam.end.trim());
+    doc["project"] = toml_edit::value(project_name);
+    if !exam.id_label.trim().is_empty() {
+        doc["id_label"] = toml_edit::value(exam.id_label.trim());
+    }
+    if !exam.delivery_note.trim().is_empty() {
+        doc["delivery_note"] = toml_edit::value(exam.delivery_note.trim());
+    }
+    doc["show_code"] = toml_edit::value(true);
+    doc["watchdog"] = toml_edit::value(exam.watchdog.trim());
+    doc["public_key"] = toml_edit::value(key);
+
+    let path = folder.join(format!("{file_name}.{}", super::EXAM_EXTENSION));
+    fs::write(&path, doc.to_string()).map_err(|e| e.to_string())?;
+    super::load(&path)?; // what it wrote has to open
+    Ok(Created { path: path.to_string_lossy().into_owned(), passphrase })
 }
 
 #[derive(Debug, Serialize)]
@@ -367,5 +414,24 @@ mod tests {
         let delivery = review_one(&zip, &session.exam.hash, &key);
         assert_eq!(delivery.files, "different");
         assert_ne!(delivery.code, code);
+    }
+
+    #[test]
+    fn a_created_exam_opens_and_its_passphrase_reads_its_log() {
+        let dir = exam_folder("create", "2027-04-20 19:00", "2027-04-20 21:00");
+        let exam = NewExam {
+            project_dir: dir.join("parcial1").to_string_lossy().into_owned(),
+            title: "Segundo parcial".into(),
+            start: "2027-06-01 19:00".into(),
+            end: "2027-06-01 21:00".into(),
+            id_label: "Legajo".into(),
+            delivery_note: "Súbelo al campus \"Tarea 2\".".into(),
+            watchdog: "simulate".into(),
+        };
+        let created = tauri::async_runtime::block_on(exam_create(exam)).unwrap();
+        let loaded = load(Path::new(&created.path)).unwrap();
+        assert_eq!(loaded.file.id_label, "Legajo");
+        assert_eq!(loaded.file.delivery_note, "Súbelo al campus \"Tarea 2\".");
+        assert_eq!(keys::secret_key(&created.passphrase).public_key(), loaded.key);
     }
 }
