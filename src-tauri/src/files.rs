@@ -59,6 +59,7 @@ fn encode(contents: &str, encoding: &str, crlf: bool) -> (Vec<u8>, &'static str)
 
 #[tauri::command]
 pub fn read_text_file(path: String) -> Result<TextFile, String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
     fs::read(&path).map(decode).map_err(|e| e.to_string())
 }
 
@@ -70,6 +71,7 @@ pub fn write_text_file(
     encoding: String,
     crlf: bool,
 ) -> Result<String, String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
     let (bytes, used) = encode(&contents, &encoding, crlf);
     fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(used.into())
@@ -120,6 +122,7 @@ fn initial_contents(path: &Path) -> String {
 /// Creates a file (fails with "already-exists" instead of overwriting).
 #[tauri::command]
 pub fn create_text_file(path: String) -> Result<(), String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
     let path = Path::new(&path);
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -135,6 +138,7 @@ pub fn create_text_file(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn create_directory(path: String) -> Result<(), String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
     fs::create_dir(&path).map_err(already_exists_or)
 }
 
@@ -152,6 +156,8 @@ fn move_to(from: &Path, to: &Path) -> Result<String, String> {
 
 #[tauri::command]
 pub fn move_path(path: String, into_dir: String) -> Result<String, String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
+    crate::exam::check_path(std::path::Path::new(&into_dir))?;
     let from = Path::new(&path);
     let name = from.file_name().ok_or("invalid-path")?;
     move_to(from, &Path::new(&into_dir).join(name))
@@ -159,6 +165,7 @@ pub fn move_path(path: String, into_dir: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn rename_path(path: String, new_name: String) -> Result<String, String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
     if new_name.trim().is_empty() || new_name.contains(['/', '\\']) {
         return Err("invalid-name".into());
     }
@@ -197,6 +204,8 @@ fn free_copy_name(dir: &Path, name: &Path) -> std::path::PathBuf {
 /// Returns the new path.
 #[tauri::command]
 pub fn copy_path(path: String, into_dir: String) -> Result<String, String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
+    crate::exam::check_path(std::path::Path::new(&into_dir))?;
     let from = Path::new(&path);
     let name = Path::new(from.file_name().ok_or("invalid-path")?);
     let dir = Path::new(&into_dir);
@@ -220,6 +229,7 @@ pub fn existing_files(paths: Vec<String>) -> Vec<String> {
 /// Sends a file or folder to the system trash, so a mistake can be undone.
 #[tauri::command]
 pub fn delete_to_trash(path: String) -> Result<(), String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
     // In Flatpak the trash crate would use the app's private data folder, so nobody would find
     // the file again. GLib goes through the trash portal instead.
     #[cfg(target_os = "linux")]

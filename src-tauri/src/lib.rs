@@ -4,6 +4,7 @@ mod conpty;
 pub mod crash;
 mod debugger;
 mod dialogs;
+mod exam;
 mod diagnostics;
 mod extensions;
 mod files;
@@ -34,6 +35,7 @@ pub fn run() {
         .manage(debugger::DebuggerState::default())
         .manage(terminal::TerminalState::default())
         .manage(project::WatcherState::default())
+        .manage(exam::ExamState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_log_dir() {
                 crash::install(dir);
@@ -101,6 +103,15 @@ pub fn run() {
             terminal::terminal_resize,
             terminal::terminal_stop,
             crash::set_ui_language,
+            exam::exam_find,
+            exam::exam_load,
+            exam::exam_start,
+            exam::exam_quit,
+            exam::exam_build,
+            exam::exam_suspend,
+            exam::delivery::exam_finish,
+            exam::delivery::exam_prepare,
+            exam::delivery::exam_review,
             flatpak
         ])
         .run(tauri::generate_context!())

@@ -380,6 +380,7 @@ fn path_text(path: PathBuf) -> String {
 
 #[tauri::command]
 pub async fn export_project(file: String, dest: String) -> Result<(), String> {
+    crate::exam::check_path(std::path::Path::new(&dest))?;
     tauri::async_runtime::spawn_blocking(move || {
         let root = Path::new(&file).parent().ok_or("invalid-project")?;
         export(root, Path::new(&dest))
@@ -391,6 +392,8 @@ pub async fn export_project(file: String, dest: String) -> Result<(), String> {
 /// Returns the .cbit file to open.
 #[tauri::command]
 pub async fn import_zip_project(archive: String, parent: String, c_standard: String) -> Result<String, String> {
+    crate::exam::check_path(std::path::Path::new(&archive))?;
+    crate::exam::check_path(std::path::Path::new(&parent))?;
     tauri::async_runtime::spawn_blocking(move || {
         import_zip(Path::new(&archive), Path::new(&parent), &c_standard).map(path_text)
     })
@@ -401,6 +404,7 @@ pub async fn import_zip_project(archive: String, parent: String, c_standard: Str
 /// Returns the .cbit file to open.
 #[tauri::command]
 pub fn import_codeblocks_project(file: String) -> Result<String, String> {
+    crate::exam::check_path(std::path::Path::new(&file))?;
     import_codeblocks(Path::new(&file)).map(path_text)
 }
 

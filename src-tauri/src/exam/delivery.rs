@@ -1,0 +1,371 @@
+//! Finishing an exam (the .zip the student hands in) and reviewing deliveries (the teacher's side).
+
+use super::log::{self, Entry, Event};
+use super::{ExamState, end_session, keys, load, read_progress, write_progress};
+use crate::project::{self, Hidden};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
+use tauri::{AppHandle, Manager, State};
+use zip::write::SimpleFileOptions;
+
+const MAX_DEPTH: usize = 8;
+const TEXT_EXTENSIONS: &[&str] = &["c", "h", "cpp", "hpp", "cc", "cxx", "hh", "txt", "md", "csv", "cbit"];
+/// Copies of the sources in the log stay small: a student's exam, not data files.
+const MAX_SNAPSHOT_FILE: u64 = 256 * 1024;
+const MAX_SNAPSHOT_TOTAL: usize = 2 * 1024 * 1024;
+const MAX_ENTRY: u64 = 32 * 1024 * 1024;
+
+/// What gets handed in from the project folder: what the tree shows, plus the .cbit.
+fn project_files(root: &Path) -> Vec<(String, PathBuf)> {
+    fn walk(dir: &Path, prefix: &str, hidden: &Hidden, depth: usize, out: &mut Vec<(String, PathBuf)>) {
+        let Ok(read) = fs::read_dir(dir) else { return };
+        let mut items: Vec<_> = read.filter_map(Result::ok).collect();
+        items.sort_by_key(|item| item.file_name());
+        for item in items {
+            let path = item.path();
+            if hidden.hides(&path, depth == 0) {
+                continue;
+            }
+            let name = format!("{prefix}{}", item.file_name().to_string_lossy());
+            if path.is_dir() && depth < MAX_DEPTH {
+                walk(&path, &format!("{name}/"), hidden, depth + 1, out);
+            } else if path.is_file() {
+                out.push((name, path));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, "", &Hidden::new(root), 0, &mut out);
+    out
+}
+
+pub(super) fn file_hashes(root: &Path) -> BTreeMap<String, String> {
+    project_files(root)
+        .into_iter()
+        .filter_map(|(name, path)| fs::read(path).ok().map(|bytes| (name, keys::sha256_hex(&bytes))))
+        .collect()
+}
+
+pub(super) fn source_texts(root: &Path) -> BTreeMap<String, String> {
+    let mut total = 0;
+    let mut texts = BTreeMap::new();
+    for (name, path) in project_files(root) {
+        let small = fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_SNAPSHOT_FILE);
+        if !small || !project::has_extension(&path, TEXT_EXTENSIONS) {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else { continue };
+        total += bytes.len();
+        if total > MAX_SNAPSHOT_TOTAL {
+            break;
+        }
+        texts.insert(name, String::from_utf8_lossy(&bytes).into_owned());
+    }
+    texts
+}
+
+/// The delivery code covers the .cbitexam and every file handed in, not the log (which is sealed).
+fn code_for(exam_hash: &str, hashes: &BTreeMap<String, String>) -> String {
+    let mut text = format!("exam\t{exam_hash}\n");
+    for (name, hash) in hashes {
+        text.push_str(&format!("{name}\t{hash}\n"));
+    }
+    keys::delivery_code(&keys::sha256_hex(text.as_bytes()))
+}
+
+/// "Pérez Gómez" -> "Perez_Gomez": the name goes in a file name that has to survive any system.
+fn file_name_part(text: &str) -> String {
+    let folded: String = text
+        .trim()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'Á' | 'À' | 'Ä' | 'Â' | 'Ã' => 'A',
+            'É' | 'È' | 'Ë' | 'Ê' => 'E',
+            'Í' | 'Ì' | 'Ï' | 'Î' => 'I',
+            'Ó' | 'Ò' | 'Ö' | 'Ô' | 'Õ' => 'O',
+            'Ú' | 'Ù' | 'Ü' | 'Û' => 'U',
+            'ñ' => 'n',
+            'Ñ' => 'N',
+            'ç' => 'c',
+            'Ç' => 'C',
+            c if c.is_ascii_alphanumeric() => c,
+            _ => ' ',
+        })
+        .collect();
+    folded.split_whitespace().collect::<Vec<_>>().join("_")
+}
+
+fn write_zip(dest: &Path, exam_path: &Path, log_path: &Path, project_dir: &Path) -> io::Result<()> {
+    let partial = dest.with_extension("zip.partial");
+    let result = (|| {
+        let mut zip = zip::ZipWriter::new(File::create(&partial)?);
+        let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let folder = project_dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        for (name, path) in project_files(project_dir) {
+            zip.start_file(format!("{folder}/{name}"), options).map_err(io::Error::other)?;
+            io::copy(&mut File::open(path)?, &mut zip)?;
+        }
+        for path in [exam_path, log_path] {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            zip.start_file(name, options).map_err(io::Error::other)?;
+            io::copy(&mut File::open(path)?, &mut zip)?;
+        }
+        zip.finish().map_err(io::Error::other)?.flush()
+    })();
+    match result {
+        Ok(()) => fs::rename(&partial, dest),
+        Err(error) => {
+            let _ = fs::remove_file(&partial);
+            Err(error)
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finished {
+    zip: String,
+    code: String,
+    finished: String,
+}
+
+#[tauri::command]
+pub fn exam_finish(
+    app: AppHandle,
+    state: State<ExamState>,
+    id: String,
+    last_name: String,
+    first_name: String,
+) -> Result<Finished, String> {
+    let parts = [&id, &last_name, &first_name].map(|p| file_name_part(p));
+    if parts.iter().any(String::is_empty) {
+        return Err("exam-details".into());
+    }
+    let mut guard = state.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let session = guard.as_mut().ok_or("exam-not-started")?;
+    let exam = &session.exam;
+    let hashes = file_hashes(&exam.project_dir);
+    let code = code_for(&exam.hash, &hashes);
+    session.log.write(Event::Finished {
+        id: id.trim().into(),
+        last_name: last_name.trim().into(),
+        first_name: first_name.trim().into(),
+        hashes,
+        code: code.clone(),
+    });
+
+    let name = format!("{}.zip", parts.join("_"));
+    let desktop = app.path().desktop_dir().ok().filter(|d| d.is_dir());
+    let mut written = None;
+    for dir in desktop.iter().chain(std::iter::once(&exam.folder)) {
+        let dest = dir.join(&name);
+        if write_zip(&dest, &exam.path, session.log.path(), &exam.project_dir).is_ok() {
+            written = Some(dest);
+            break;
+        }
+    }
+    let zip = written.ok_or("exam-zip")?;
+
+    let finished = log::now();
+    let mut progress = read_progress(&app, exam);
+    progress.finished = Some(finished.clone());
+    progress.code = Some(code.clone());
+    write_progress(&app, exam, &progress);
+    drop(guard);
+    end_session(&state);
+    Ok(Finished { zip: zip.to_string_lossy().into_owned(), code, finished })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewKey {
+    passphrase: String,
+    public_key: String,
+}
+
+/// For a teacher preparing an exam: a fresh passphrase and the public key that goes in the file.
+#[tauri::command]
+pub async fn exam_prepare() -> NewKey {
+    let passphrase = keys::new_passphrase();
+    let key = keys::secret_key(&passphrase).public_key();
+    NewKey { public_key: keys::public_key_text(&key), passphrase }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Delivery {
+    file: String,
+    /// "same", "different" or "missing": the .cbitexam inside against the teacher's.
+    exam: &'static str,
+    /// "ok", "broken" or "missing".
+    log: &'static str,
+    broken_lines: usize,
+    /// "same", "different" or "unknown": the files against what the log saw at the end.
+    files: &'static str,
+    code: String,
+    entries: Vec<Entry>,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    title: String,
+    end: String,
+    deliveries: Vec<Delivery>,
+}
+
+struct Unpacked {
+    exam: Option<Vec<u8>>,
+    log: Option<String>,
+    hashes: BTreeMap<String, String>,
+}
+
+fn unpack(path: &Path) -> io::Result<Unpacked> {
+    let mut archive = zip::ZipArchive::new(File::open(path)?).map_err(io::Error::other)?;
+    let mut unpacked = Unpacked { exam: None, log: None, hashes: BTreeMap::new() };
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(io::Error::other)?;
+        if entry.is_dir() || entry.size() > MAX_ENTRY {
+            continue;
+        }
+        let name = entry.name().map_err(io::Error::other)?.to_string();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes)?;
+        match name.split_once('/') {
+            Some((_, inner)) => {
+                unpacked.hashes.insert(inner.to_string(), keys::sha256_hex(&bytes));
+            }
+            None if name == log::LOG_NAME => unpacked.log = Some(String::from_utf8_lossy(&bytes).into_owned()),
+            None if project::has_extension(Path::new(&name), &[super::EXAM_EXTENSION]) => unpacked.exam = Some(bytes),
+            None => {}
+        }
+    }
+    Ok(unpacked)
+}
+
+fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretKey) -> Delivery {
+    let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut delivery = Delivery {
+        file,
+        exam: "missing",
+        log: "missing",
+        broken_lines: 0,
+        files: "unknown",
+        code: String::new(),
+        entries: Vec::new(),
+        error: None,
+    };
+    let unpacked = match unpack(path) {
+        Ok(unpacked) => unpacked,
+        Err(error) => {
+            delivery.error = Some(error.to_string());
+            return delivery;
+        }
+    };
+    let delivered_exam_hash = unpacked.exam.as_deref().map(keys::sha256_hex);
+    if let Some(hash) = &delivered_exam_hash {
+        delivery.exam = if hash == exam_hash { "same" } else { "different" };
+    }
+    delivery.code = code_for(delivered_exam_hash.as_deref().unwrap_or(""), &unpacked.hashes);
+    if let Some(text) = &unpacked.log {
+        let reading = log::read(text, key);
+        delivery.broken_lines = reading.broken.len();
+        delivery.log = if reading.broken.is_empty() && !reading.entries.is_empty() { "ok" } else { "broken" };
+        let last_hashes = reading.entries.iter().rev().find_map(|entry| match &entry.event {
+            Event::Finished { hashes, .. } => Some(hashes),
+            _ => None,
+        });
+        if let Some(hashes) = last_hashes {
+            delivery.files = if *hashes == unpacked.hashes { "same" } else { "different" };
+        }
+        delivery.entries = reading.entries;
+    }
+    delivery
+}
+
+/// `paths`: delivered .zip files, or folders holding them.
+#[tauri::command]
+pub async fn exam_review(original: String, paths: Vec<String>, passphrase: String) -> Result<Review, String> {
+    let exam = load(Path::new(&original))?;
+    let key = keys::secret_key(&passphrase);
+    if key.public_key() != exam.key {
+        return Err("exam-passphrase".into());
+    }
+    let mut zips: Vec<PathBuf> = Vec::new();
+    for path in paths.iter().map(PathBuf::from) {
+        if path.is_dir() {
+            let mut found: Vec<PathBuf> = fs::read_dir(&path)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .map(|item| item.path())
+                .filter(|p| p.is_file() && project::has_extension(p, &["zip"]))
+                .collect();
+            found.sort();
+            zips.extend(found);
+        } else {
+            zips.push(path);
+        }
+    }
+    let deliveries = zips.iter().map(|zip| review_one(zip, &exam.hash, &key)).collect();
+    Ok(Review { title: exam.file.title.clone(), end: exam.end.format("%Y-%m-%d %H:%M").to_string(), deliveries })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::exam_folder;
+    use super::super::{Session, load};
+    use super::*;
+    use crate::exam::log::Log;
+
+    #[test]
+    fn names_become_safe_file_names() {
+        assert_eq!(file_name_part(" Pérez  Gómez "), "Perez_Gomez");
+        assert_eq!(file_name_part("Núñez/../x"), "Nunez_x");
+        assert_eq!(file_name_part("  "), "");
+    }
+
+    #[test]
+    fn a_delivery_reviews_clean_and_edits_after_it_show() {
+        let dir = exam_folder("deliver", "2020-01-01 00:00", "2999-01-01 00:00");
+        let exam = load(&dir.join("Primer parcial.cbitexam")).unwrap();
+        let mut session = Session { log: Log::open(&exam.folder, exam.key.clone()), exam };
+        session.log.write(Event::Started { resumed: false, finished_before: None, changed: Vec::new() });
+        session.log.write(Event::Build { ok: true, files: source_texts(&session.exam.project_dir) });
+        let hashes = file_hashes(&session.exam.project_dir);
+        assert_eq!(hashes.len(), 2);
+        let code = code_for(&session.exam.hash, &hashes);
+        session.log.write(Event::Finished {
+            id: "40123456".into(),
+            last_name: "Pérez".into(),
+            first_name: "Juan".into(),
+            hashes,
+            code: code.clone(),
+        });
+        let zip = dir.join("40123456_Perez_Juan.zip");
+        write_zip(&zip, &session.exam.path, session.log.path(), &session.exam.project_dir).unwrap();
+
+        let key = keys::secret_key("AAAA-BBBB-CCCC-DDDD");
+        let delivery = review_one(&zip, &session.exam.hash, &key);
+        assert_eq!((delivery.exam, delivery.log, delivery.files), ("same", "ok", "same"));
+        assert_eq!(delivery.code, code);
+        assert_eq!(delivery.entries.len(), 3);
+
+        // The student edits main.c after finishing and zips the folder again.
+        fs::write(session.exam.project_dir.join("main.c"), "// changed\n").unwrap();
+        write_zip(&zip, &session.exam.path, session.log.path(), &session.exam.project_dir).unwrap();
+        let delivery = review_one(&zip, &session.exam.hash, &key);
+        assert_eq!(delivery.files, "different");
+        assert_ne!(delivery.code, code);
+    }
+}

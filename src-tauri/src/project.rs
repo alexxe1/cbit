@@ -583,12 +583,14 @@ pub fn unwatch_project(state: State<WatcherState>) {
 
 #[tauri::command]
 pub fn create_project(parent: String, name: String, cpp: bool, c_standard: String) -> Result<Project, String> {
+    crate::exam::check_path(std::path::Path::new(&parent))?;
     let language = if cpp { build::Language::Cpp } else { build::Language::C };
     create(Path::new(&parent), &name, language, &c_standard)
 }
 
 #[tauri::command]
 pub fn open_project(file: String) -> Result<Project, String> {
+    crate::exam::check_path(std::path::Path::new(&file))?;
     let file = Path::new(&file);
     let (project, root) = load(file)?;
     Ok(describe(file, &root, project.name))

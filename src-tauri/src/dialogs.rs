@@ -43,6 +43,10 @@ pub struct PickOptions {
 /// The chosen paths; empty if the user cancelled.
 #[tauri::command]
 pub async fn pick_paths(window: WebviewWindow, options: PickOptions) -> Result<Vec<String>, String> {
+    // The system's file dialogs browse the whole disk.
+    if crate::exam::is_active() {
+        return Err("exam-outside".into());
+    }
     let paths = pick(window, options).await?;
     Ok(paths.into_iter().map(|path| path.to_string_lossy().into_owned()).collect())
 }
