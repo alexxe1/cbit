@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { message } from "@tauri-apps/plugin-dialog";
+import { examErrorText } from "$lib/exam/errors";
 
 export type FileFilter = { name: string; extensions: string[] };
 
@@ -11,9 +13,17 @@ type PickOptions = {
   acceptLabel?: string;
 };
 
-/** Instead of the dialog plugin, so the dialog stays in front of cbit (see dialogs.rs). */
-function pick(options: PickOptions): Promise<string[]> {
-  return invoke<string[]>("pick_paths", { options });
+/**
+ * Instead of the dialog plugin, so the dialog stays in front of cbit (see dialogs.rs). During an
+ * exam no dialog opens at all: it would let the student browse the whole disk.
+ */
+async function pick(options: PickOptions): Promise<string[]> {
+  try {
+    return await invoke<string[]>("pick_paths", { options });
+  } catch (error) {
+    await message(examErrorText(error), { kind: "warning" });
+    return [];
+  }
 }
 
 export async function pickFiles(options: { multiple?: boolean; filters?: FileFilter[] }): Promise<string[]> {
