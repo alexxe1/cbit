@@ -91,8 +91,14 @@ class ExamState {
     return null;
   }
 
+  /** Leaving from the start screen: noted in the log. */
   async quit() {
     if (this.info) await invoke("exam_quit", { path: this.info.path }).catch(() => {});
+    await exit(0);
+  }
+
+  /** After handing in, there's nothing left to do in cbit. */
+  async close() {
     await exit(0);
   }
 

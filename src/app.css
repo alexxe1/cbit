@@ -98,3 +98,9 @@ button {
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+
+/* WebKitGTK paints placeholders almost as bright as typed text: a filled field and an empty one looked alike. */
+::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}

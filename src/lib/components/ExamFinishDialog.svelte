@@ -63,7 +63,7 @@
     <p class="muted">{format(t.doneNote, { time: clock(exam.finished.finished) })}</p>
     <p class="note">{exam.info?.deliveryNote || t.defaultDelivery}</p>
     <div class="actions">
-      <button class="secondary" onclick={() => exam.quit()}>{t.closeCbit}</button>
+      <button class="secondary" onclick={() => exam.close()}>{t.closeCbit}</button>
     </div>
   {:else}
     <form onsubmit={handIn}>

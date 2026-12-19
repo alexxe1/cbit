@@ -217,10 +217,12 @@
 <style>
   .exam-end {
     color: var(--text-muted);
+    white-space: nowrap;
   }
 
   .exam-finish {
     height: 30px;
+    white-space: nowrap;
     padding: 0 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);

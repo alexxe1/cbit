@@ -25,6 +25,7 @@
       created = null;
       error = null;
       idLabel ||= i18n.t.exam.defaultIdLabel;
+      if (!start) suggestTimes();
       dialog.showModal();
     } else if (!open && dialog.open) dialog.close();
   });
@@ -34,6 +35,23 @@
     if (folder) projectDir = folder;
   }
 
+  /**
+   * Typing a date into WebKitGTK's datetime field is clumsy: start from the next half hour and a
+   * two-hour exam, so the teacher only adjusts.
+   */
+  function suggestTimes() {
+    const from = new Date();
+    from.setSeconds(0, 0);
+    from.setMinutes(from.getMinutes() < 30 ? 30 : 60);
+    start = toInput(from);
+    end = toInput(new Date(from.getTime() + 2 * 60 * 60 * 1000));
+  }
+
+  function toInput(date: Date) {
+    const two = (n: number) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`;
+  }
+
   /** The date input gives "2027-04-20T19:00"; the exam file uses a space. */
   const fromInput = (value: string) => value.replace("T", " ");
 
@@ -41,6 +59,10 @@
     event.preventDefault();
     if (!projectDir || !title.trim() || !start || !end) {
       error = examErrorText("exam-details");
+      return;
+    }
+    if (end <= start) {
+      error = t.endBeforeStart;
       return;
     }
     creating = true;

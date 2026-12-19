@@ -68,6 +68,15 @@
     checking = false;
   }
 
+  /**
+   * The same exam folder may have been used by an earlier student on that computer: what counts
+   * is the last attempt, from the last fresh start.
+   */
+  function attempt(d: Delivery): Entry[] {
+    const index = d.entries.findLastIndex((e) => e.kind === "started" && !e.resumed);
+    return index < 0 ? d.entries : d.entries.slice(index);
+  }
+
   function finishedEntry(d: Delivery) {
     return d.entries.findLast((e) => e.kind === "finished");
   }
@@ -78,7 +87,15 @@
   }
 
   function startedAt(d: Delivery) {
-    return d.entries.find((e) => e.kind === "started")?.time ?? null;
+    return attempt(d)[0]?.kind === "started" ? attempt(d)[0].time : null;
+  }
+
+  /** "40123456_Perez_Juan.zip" against what was typed when finishing. */
+  function nameMismatch(d: Delivery) {
+    const f = finishedEntry(d);
+    if (!f) return false;
+    const simple = (text: string) => text.normalize("NFD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+    return simple(d.file.replace(/\.zip$/i, "")) !== simple(`${f.id}${f.last_name}${f.first_name}`);
   }
 
   function isLate(d: Delivery) {
@@ -86,7 +103,7 @@
     return !!f && !!review && f.time.slice(0, 16) > review.end;
   }
 
-  const count = (d: Delivery, kind: string) => d.entries.filter((e) => e.kind === kind).length;
+  const count = (d: Delivery, kind: string) => attempt(d).filter((e) => e.kind === kind).length;
 
   function describe(e: Entry): string {
     const name = String(e.title || e.program || "");
@@ -173,15 +190,22 @@
               <span class="mono">{t.code} {d.code}</span>
             </span>
             <span class="facts">
-              {started ? format(t.started, { time: clock(started) }) : ""}{started ? ", " : ""}{finished ? format(t.finished, { time: clock(finished.time) }) : t.notFinished}{#if isLate(d)}<span class="bad"> ({t.late})</span>{/if}
-              , {format(t.closedCount, { count: count(d, "closed") + count(d, "would_close") })}
-              , {format(t.buildCount, { count: count(d, "build") })}
+              {[
+                started ? format(t.started, { time: clock(started) }) : "",
+                finished ? format(t.finished, { time: clock(finished.time) }) : t.notFinished,
+                format(t.closedCount, { count: count(d, "closed") + count(d, "would_close") }),
+                format(t.buildCount, { count: count(d, "build") }),
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              {#if isLate(d)}<span class="bad">({t.late})</span>{/if}
             </span>
+            {#if nameMismatch(d)}<span class="bad">{t.nameMismatch}</span>{/if}
             {#if d.error}<span class="bad">{format(t.reviewError, { error: d.error })}</span>{/if}
           </summary>
           <ol class="events" aria-label={t.events}>
             {#each d.entries as e (e.n)}
-              <li>
+              <li class:earlier={!attempt(d).includes(e)}>
                 <span class="mono time">{clock(e.time)}</span>
                 <span>{describe(e)}</span>
                 {#each warnings(e) as warning}<span class="bad warning">{warning}</span>{/each}
@@ -344,6 +368,11 @@
 
   .time {
     color: var(--text-muted);
+  }
+
+  /* Before this student's attempt: an earlier student on the same computer. */
+  .earlier {
+    opacity: 0.55;
   }
 
   .code summary {
