@@ -32,6 +32,7 @@
   import { format } from "$lib/i18n/i18n.svelte";
   import { debug } from "$lib/debug/debugger.svelte";
   import { presentation } from "$lib/presentation.svelte";
+  import { clock, exam } from "$lib/exam/exam.svelte";
 
   type IconButton = {
     icon: Component;
@@ -46,7 +47,7 @@
 
   const fileButtons = $derived<IconButton[]>([
     { icon: FilePlus, label: t.newFile, shortcut: "Ctrl+N", action: () => newDialog.show() },
-    { icon: FolderOpen, label: t.open, shortcut: "Ctrl+O", action: () => project.openDialog() },
+    ...(settings.examLocked ? [] : [{ icon: FolderOpen, label: t.open, shortcut: "Ctrl+O", action: () => project.openDialog() }]),
     { icon: Save, label: t.save, shortcut: "Ctrl+S", action: () => workspace.save() },
     { icon: SavePen, label: t.saveAs, shortcut: "Ctrl+Shift+S", action: () => workspace.saveAs() },
     { icon: SaveAll, label: t.saveAll, shortcut: "Ctrl+Alt+S", action: () => workspace.saveAll() },
@@ -206,10 +207,34 @@
   </div>
 
   <div class="spacer"></div>
+  {#if exam.active && exam.info}
+    <span class="exam-end">{format(i18n.t.exam.endsAt, { time: clock(exam.info.end) })}</span>
+    <button class="exam-finish" onclick={() => (exam.finishing = true)}>{i18n.t.exam.finish}</button>
+  {/if}
   {@render iconGroup(zoomButtons)}
 </header>
 
 <style>
+  .exam-end {
+    color: var(--text-muted);
+  }
+
+  .exam-finish {
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+  }
+
+  .exam-finish:hover {
+    background: var(--hover);
+  }
+
+  .exam-finish:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
   .toolbar {
     display: flex;
     align-items: center;

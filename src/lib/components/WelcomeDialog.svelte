@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { exam } from "$lib/exam/exam.svelte";
   import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { settings } from "$lib/settings/settings.svelte";
   import LanguageChoice from "./settings/LanguageChoice.svelte";
@@ -27,7 +28,7 @@
 
   // Shown once, after the saved settings load, until the user finishes or skips it.
   $effect(() => {
-    if (settings.loaded && !settings.values.onboarded && !dialog.open) dialog.showModal();
+    if (settings.loaded && !settings.values.onboarded && !exam.info && !exam.error && !dialog.open) dialog.showModal();
   });
 
   /** Every choice already applies as it's made; finishing just remembers not to ask again. */

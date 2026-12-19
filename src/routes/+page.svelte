@@ -35,6 +35,9 @@
   import { tempDir } from "@tauri-apps/api/path";
 
   import { updates } from "$lib/updates.svelte";
+  import { exam } from "$lib/exam/exam.svelte";
+  import ExamStart from "$lib/components/ExamStart.svelte";
+  import ExamFinishDialog from "$lib/components/ExamFinishDialog.svelte";
 
   let tempFolder: string | null = null;
   const UPDATE_CHECK_DELAY_MS = 5000;
@@ -88,6 +91,8 @@
     } finally {
       hideLoadingScreen();
     }
+    // Opened as an exam: the start screen decides what opens, and nothing else does.
+    if (await exam.detect()) return;
     compilers.search(); // not awaited: the wizard and Preferences show them when they arrive
     project.pruneRecent();
     const last = settings.values.lastProject;
@@ -115,7 +120,10 @@
     if (!isTauri()) return () => window.removeEventListener("wheel", onWheel);
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
       if (!(await workspace.confirmQuit())) event.preventDefault();
-      else await debug.stop(); // gdb and the program it runs would outlive cbit
+      else {
+        await debug.stop(); // gdb and the program it runs would outlive cbit
+        await exam.suspend();
+      }
     });
     return () => {
       window.removeEventListener("wheel", onWheel);
@@ -175,6 +183,10 @@
 <UpdateToast />
 <NoticeToast />
 <ImportDialog />
+<ExamFinishDialog />
+{#if (exam.info || exam.error) && !exam.active && !exam.finished}
+  <ExamStart />
+{/if}
 
 <style>
   .app {

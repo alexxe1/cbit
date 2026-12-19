@@ -57,6 +57,8 @@ class Build {
 
   /** Runs before every build (the debugger stops, so the program can be replaced). */
   beforeBuild: (() => Promise<void>) | null = null;
+  /** Runs after every build, with whether it succeeded. */
+  afterBuild: ((ok: boolean) => void) | null = null;
 
   /** There's a project, or the active tab is a C or C++ source file. */
   get canBuild(): boolean {
@@ -213,6 +215,7 @@ class Build {
     const shorten = (text: string) => (dir ? text.replaceAll(dir, "") : text);
 
     this.status = result.success ? "succeeded" : "failed";
+    this.afterBuild?.(result.success);
     this.durationMs = result.durationMs;
     this.command = shorten(result.command);
     this.output = shorten(result.output.trimEnd());

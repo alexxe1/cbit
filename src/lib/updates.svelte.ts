@@ -36,6 +36,7 @@ class Updates {
 
   /** `announce`: a check nobody asked for, so a found update has to get noticed. */
   async check({ announce = false } = {}) {
+    if (settings.examLocked) return;
     if (!isTauri() || settings.flatpak || this.state === "checking" || this.state === "downloading") return;
     await this.loadCurrentVersion();
     this.state = "checking";

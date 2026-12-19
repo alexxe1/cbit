@@ -1,4 +1,5 @@
 import { tick } from "svelte";
+import { examErrorText } from "$lib/exam/errors";
 import { formatDocument } from "@codemirror/lsp-client";
 import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
@@ -126,7 +127,7 @@ class Workspace {
       this.add(path, fileName(path), file, { focus });
       return true;
     } catch (error) {
-      await showError(`${format(i18n.t.dialogs.openError, { name: fileName(path) })}\n\n${error}`);
+      await showError(`${format(i18n.t.dialogs.openError, { name: fileName(path) })}\n\n${examErrorText(error)}`);
       return false;
     }
   }
@@ -437,7 +438,7 @@ class Workspace {
         crlf: doc.crlf,
       });
     } catch (error) {
-      await showError(`${format(i18n.t.dialogs.saveError, { name: fileName(path) })}\n\n${error}`);
+      await showError(`${format(i18n.t.dialogs.saveError, { name: fileName(path) })}\n\n${examErrorText(error)}`);
       return false;
     }
 

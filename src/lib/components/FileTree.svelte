@@ -6,6 +6,7 @@
   import { project, type Entry } from "$lib/project/project.svelte";
   import { treeDrag } from "$lib/project/treeDrag.svelte";
   import { contextMenu } from "$lib/contextMenu.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
   import { samePath } from "$lib/editor/workspace.svelte";
   import FileTree from "./FileTree.svelte";
   import TreeNameInput from "./TreeNameInput.svelte";
@@ -43,7 +44,7 @@
       { label: t.copy, shortcut: "Ctrl+C", run: () => project.copy(entry.path) },
       ...(project.clipboard ? [{ label: t.paste, shortcut: "Ctrl+V", run: () => project.paste() }] : []),
       "separator",
-      { label: t.showInFileManager, run: () => revealItemInDir(entry.path) },
+      ...(settings.examLocked ? [] : [{ label: t.showInFileManager, run: () => revealItemInDir(entry.path) }]),
       "separator",
       { label: t.rename, shortcut: "F2", run: () => (project.renaming = entry.path) },
       { label: t.delete, shortcut: t.deleteKey, run: () => project.remove(entry.path), danger: true },

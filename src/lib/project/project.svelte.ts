@@ -64,6 +64,7 @@ class ProjectState {
    * project, anything else in a tab.
    */
   async openDialog(projectsOnly = false) {
+    if (settings.examLocked) return;
     const t = i18n.t.dialogs;
     const projects = { name: t.cbitProjects, extensions: ["cbit"] };
     const imports = { name: t.importable, extensions: ["zip", "cbp"] };
@@ -142,8 +143,9 @@ class ProjectState {
   /**
    * Opens a project, closing the tabs of the previous one. Returns false if cancelled or failed.
    * `quiet` skips the error dialog (reopening the last project when it no longer exists).
+   * `remember`: false keeps it out of the recent projects (an exam's project).
    */
-  async open(file: string, { quiet = false } = {}): Promise<boolean> {
+  async open(file: string, { quiet = false, remember = true } = {}): Promise<boolean> {
     let project: Project;
     try {
       project = await invoke<Project>("open_project", { file });
@@ -156,8 +158,10 @@ class ProjectState {
     await this.onUnload?.();
 
     this.current = project;
-    settings.set("lastProject", project.file);
-    this.rememberRecent(project.file);
+    if (remember) {
+      settings.set("lastProject", project.file);
+      this.rememberRecent(project.file);
+    }
     this.expanded.clear();
     this.selected = null;
     await this.refresh();

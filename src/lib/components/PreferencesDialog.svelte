@@ -51,7 +51,7 @@
   });
 
   function openFolder() {
-    if (settings.configFolder) revealItemInDir(joinPath(settings.configFolder, "themes"));
+    if (settings.configFolder && !settings.examLocked) revealItemInDir(joinPath(settings.configFolder, "themes"));
   }
 </script>
 
@@ -101,7 +101,7 @@
         <p class="about">{format(t.madeBy, { author: "alexe1" })}</p>
         <p class="about">
           {t.license}
-          <button class="link" onclick={() => openUrl(REPOSITORY)}>{t.sourceCode}</button>
+          <button class="link" onclick={() => settings.examLocked || openUrl(REPOSITORY)}>{t.sourceCode}</button>
         </p>
         <h3>{t.updates}</h3>
         {#if settings.flatpak}

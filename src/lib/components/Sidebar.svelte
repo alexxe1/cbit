@@ -19,6 +19,10 @@
   }
 
   function openProjectMenu(event: MouseEvent) {
+    if (settings.examLocked) {
+      contextMenu.show(event, [{ label: t.projectSettings, run: () => projectSettings.show() }]);
+      return;
+    }
     const others = settings.values.recentProjects.filter((file) => !samePath(file, project.current!.file));
     contextMenu.show(event, [
       ...others.map((file) => ({ label: projectName(file), run: () => project.open(file) })),

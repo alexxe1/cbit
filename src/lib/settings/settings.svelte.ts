@@ -132,6 +132,8 @@ class SettingsState {
   configFolder = $state<string | null>(null);
   /** Installed from Flathub: Flatpak brings the updates, and there's no terminal window to open. */
   flatpak = $state(false);
+  /** During an exam: programs always run inside cbit, and nothing reaches outside it. */
+  examLocked = $state(false);
   private store: Store | null = null;
 
   /** Loads the saved settings (only inside the app; the browser keeps the defaults). */
@@ -155,7 +157,7 @@ class SettingsState {
 
   /** Where Run starts programs. */
   get runIn(): RunIn {
-    return this.flatpak ? "integrated" : this.values.runIn;
+    return this.flatpak || this.examLocked ? "integrated" : this.values.runIn;
   }
 
   async set<K extends keyof Settings>(key: K, value: Settings[K]) {
