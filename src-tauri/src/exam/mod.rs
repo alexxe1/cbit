@@ -93,7 +93,11 @@ fn load(path: &Path) -> Result<Exam, String> {
     if !inside || relative.as_os_str().is_empty() {
         return Err(format!("exam-project:{}", file.project));
     }
-    let project_dir = folder.join(relative);
+    let mut project_dir = folder.join(relative);
+    // The .cbitexam may also sit inside the project folder itself.
+    if !project_dir.is_dir() && folder.file_name() == Some(relative.as_os_str()) {
+        project_dir = folder.clone();
+    }
     let project_file = fs::read_dir(&project_dir)
         .into_iter()
         .flatten()
@@ -229,7 +233,7 @@ pub fn is_active() -> bool {
 }
 
 /// A .cbitexam given on the command line, or the only one next to cbit (a portable exam folder),
-/// or in the folder above it.
+/// in the folder above it, or inside one of that folder's folders (the project's own).
 #[tauri::command]
 pub fn exam_find() -> Option<String> {
     let from_args = std::env::args_os()
@@ -240,19 +244,23 @@ pub fn exam_find() -> Option<String> {
         return Some(path.to_string_lossy().into_owned());
     }
     let exe = std::env::current_exe().ok()?;
-    for dir in exe.ancestors().skip(1).take(2) {
-        let found: Vec<PathBuf> = fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|item| item.path())
-            .filter(|p| project::has_extension(p, &[EXAM_EXTENSION]) && p.is_file())
-            .collect();
+    let here = exe.parent()?;
+    let above = here.parent()?;
+    let inside: Vec<PathBuf> = entries(above).filter(|p| p.is_dir() && p != here).flat_map(|d| exams_in(&d)).collect();
+    for found in [exams_in(here), exams_in(above), inside] {
         if let [only] = found.as_slice() {
             return Some(only.to_string_lossy().into_owned());
         }
     }
     None
+}
+
+fn entries(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|item| item.path())
+}
+
+fn exams_in(dir: &Path) -> Vec<PathBuf> {
+    entries(dir).filter(|p| project::has_extension(p, &[EXAM_EXTENSION]) && p.is_file()).collect()
 }
 
 #[tauri::command]
@@ -367,6 +375,15 @@ mod tests {
         assert_eq!(exam.file.title, "Primer parcial");
         assert!(exam.file.show_code);
         assert!(exam.project_file.ends_with("parcial1/parcial1.cbit"));
+    }
+
+    #[test]
+    fn an_exam_file_inside_its_project_folder_loads() {
+        let dir = exam_folder("inside", "2027-04-20 19:00", "2027-04-20 21:00");
+        let moved = dir.join("parcial1/Primer parcial.cbitexam");
+        fs::rename(dir.join("Primer parcial.cbitexam"), &moved).unwrap();
+        let exam = load(&moved).unwrap();
+        assert_eq!(exam.project_dir, dir.join("parcial1"));
     }
 
     #[test]

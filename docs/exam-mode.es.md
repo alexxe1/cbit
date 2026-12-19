@@ -51,7 +51,7 @@ flowchart TD
 2. En cbit: **Preferencias → Exámenes → Preparar examen…**
 3. Elige la carpeta del proyecto y completa título, horario, el nombre del campo de identificación
    (por ejemplo "DNI" o "Legajo"), cómo se entrega y si se muestra el código de entrega. El
-   horario se elige con día, hora de inicio y duración.
+   horario se elige con el día (en un calendario) y las horas de inicio y fin.
 4. **Crear examen** guarda `<título>.cbitexam` junto a la carpeta del proyecto y muestra una
    **frase** de cinco palabras, como `cobre lápiz ruina trucha vapor` (no importan las mayúsculas
    ni los acentos). Anótala: sin ella no se pueden leer los registros y cbit
@@ -89,7 +89,8 @@ Examen/
     └── main.c
 ```
 
-cbit busca el `.cbitexam` en su propia carpeta y en la de arriba (tiene que haber uno solo).
+El `.cbitexam` también puede ir dentro de la carpeta del proyecto. cbit lo busca en su propia
+carpeta, en la de arriba y en las carpetas que hay ahí (tiene que haber uno solo).
 Con cbit instalado, también se abre con doble clic sobre el `.cbitexam`.
 También se le puede pasar la ruta del `.cbitexam` como argumento (`cbit.exe "Primer parcial.cbitexam"`).
 

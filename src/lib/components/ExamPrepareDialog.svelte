@@ -6,21 +6,20 @@
   import { examErrorText } from "$lib/exam/errors";
   import { pickFolder } from "$lib/fileDialogs";
   import { project } from "$lib/project/project.svelte";
+  import DatePicker from "./DatePicker.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.examTools);
   const open = $derived(examTools.mode === "prepare");
 
-  const DAYS_AHEAD = 120;
-  const DURATIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 
   let projectDir = $state("");
   let title = $state("");
   /** "2027-04-20" */
   let day = $state("");
-  /** "19:00" */
-  let time = $state("");
-  let minutes = $state(120);
+  /** As typed: "19:00", "19" or "1900". */
+  let startTime = $state("");
+  let endTime = $state("");
   let idLabel = $state("");
   let deliveryNote = $state("");
   let showCode = $state(true);
@@ -28,32 +27,41 @@
   let creating = $state(false);
   let error = $state<string | null>(null);
   let created = $state.raw<{ path: string; passphrase: string } | null>(null);
+  let copied = $state(false);
+
+  async function copyPassphrase() {
+    if (!created) return;
+    await navigator.clipboard.writeText(created.passphrase);
+    copied = true;
+    setTimeout(() => (copied = false), 2000);
+  }
 
   const two = (n: number) => String(n).padStart(2, "0");
   const dayText = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
   const timeText = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`;
 
-  function startDate() {
-    const [y, m, d] = day.split("-").map(Number);
-    const [h, min] = time.split(":").map(Number);
-    return new Date(y, m - 1, d, h, min);
+  /** "19", "1900", "9:30" -> "19:00", "19:00", "09:30"; null if it isn't a time. */
+  function readTime(text: string): string | null {
+    const digits = text.replace(/\D/g, "");
+    const parts = text.includes(":") ? text.split(":").map((p) => p.replace(/\D/g, "")) : null;
+    const [h, m] = parts
+      ? [Number(parts[0]), Number(parts[1] || 0)]
+      : digits.length <= 2
+        ? [Number(digits), 0]
+        : [Number(digits.slice(0, -2)), Number(digits.slice(-2))];
+    if (!digits || h > 23 || m > 59) return null;
+    return `${two(h)}:${two(m)}`;
   }
-  const endDate = $derived(day && time ? new Date(startDate().getTime() + minutes * 60_000) : null);
 
-  const days = $derived.by(() => {
-    const formatter = new Intl.DateTimeFormat(i18n.code, { weekday: "long", day: "numeric", month: "long" });
-    const today = new Date();
-    return Array.from({ length: DAYS_AHEAD }, (_, i) => {
-      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
-      return { value: dayText(date), label: formatter.format(date) };
-    });
-  });
-  const times = Array.from({ length: 96 }, (_, i) => `${two(Math.floor(i / 4))}:${two((i % 4) * 15)}`);
+  const start = $derived(readTime(startTime));
+  const end = $derived(readTime(endTime));
+  /** An exam past midnight ends the next day. */
+  const nextDay = $derived(!!start && !!end && end <= start);
 
-  function durationText(total: number) {
-    const [h, m] = [Math.floor(total / 60), total % 60];
-    if (!h) return format(t.durationMinutes, { m });
-    return m ? format(t.durationHoursMinutes, { h, m }) : format(t.durationHours, { h });
+  function stamps() {
+    const [y, m, d] = day.split("-").map(Number);
+    const endDay = new Date(y, m - 1, d + (nextDay ? 1 : 0));
+    return { start: `${day} ${start}`, end: `${dayText(endDay)} ${end}` };
   }
 
   /** From the next half hour: a teacher usually only moves the day. */
@@ -62,7 +70,8 @@
     from.setSeconds(0, 0);
     from.setMinutes(from.getMinutes() < 30 ? 30 : 60);
     day = dayText(from);
-    time = timeText(from);
+    startTime = timeText(from);
+    endTime = timeText(new Date(from.getTime() + 2 * 60 * 60 * 1000));
   }
 
   $effect(() => {
@@ -83,20 +92,18 @@
 
   async function create(event: SubmitEvent) {
     event.preventDefault();
-    if (!projectDir || !title.trim() || !endDate) {
+    if (!projectDir || !title.trim() || !start || !end) {
       error = examErrorText("exam-details");
       return;
     }
     creating = true;
     error = null;
-    const stamp = (date: Date) => `${dayText(date)} ${timeText(date)}`;
     try {
       created = await invoke("exam_create", {
         exam: {
           projectDir,
           title,
-          start: stamp(startDate()),
-          end: stamp(endDate),
+          ...stamps(),
           idLabel,
           deliveryNote,
           showCode,
@@ -119,11 +126,15 @@
       <p class="mono path">{created.path}</p>
       <button class="secondary" onclick={() => created && revealItemInDir(created.path)}>{t.reveal}</button>
     </div>
-    <p class="label">{t.passphrase}</p>
+    <div class="row label-row">
+      <p class="label">{t.passphrase}</p>
+      <button class="secondary" onclick={copyPassphrase}>{copied ? i18n.t.panel.copied : i18n.t.panel.copy}</button>
+    </div>
     <p class="passphrase">{created.passphrase}</p>
     <p class="note warning">{t.passphraseKeep}</p>
     <p class="note">{t.passphraseWhen}</p>
     <p class="muted">{t.nextSteps}</p>
+    <p class="note danger">{t.tryOnCopy}</p>
     <div class="actions">
       <button class="primary" onclick={() => examTools.close()}>{t.done}</button>
     </div>
@@ -143,33 +154,32 @@
         </div>
       </div>
       <label class="field">{t.title}<input bind:value={title} placeholder={t.titlePlaceholder} /></label>
-      <label class="field">
-        {t.day}
-        <select bind:value={day}>
-          {#each days as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
-        </select>
-      </label>
+      <DatePicker bind:value={day} label={t.day} />
       <div class="pair">
         <label class="field">
           {t.start}
-          <select bind:value={time}>
-            {#each times as option (option)}<option value={option}>{option}</option>{/each}
-          </select>
+          <input
+            bind:value={startTime}
+            onblur={() => (startTime = start ?? startTime)}
+            class:invalid={startTime && !start}
+            inputmode="numeric"
+            placeholder="19:00"
+            autocomplete="off"
+          />
         </label>
         <label class="field">
-          {t.duration}
-          <select bind:value={minutes}>
-            {#each DURATIONS as option (option)}<option value={option}>{durationText(option)}</option>{/each}
-          </select>
+          {t.end}
+          <input
+            bind:value={endTime}
+            onblur={() => (endTime = end ?? endTime)}
+            class:invalid={endTime && !end}
+            inputmode="numeric"
+            placeholder="21:00"
+            autocomplete="off"
+          />
         </label>
       </div>
-      {#if endDate}
-        <p class="ends">
-          {format(endDate.toDateString() === startDate().toDateString() ? t.endsAt : t.endsNextDay, {
-            time: timeText(endDate),
-          })}
-        </p>
-      {/if}
+      {#if nextDay}<p class="ends">{t.endsNextDay}</p>{/if}
       <label class="field">{t.idLabel}<input bind:value={idLabel} /></label>
       <label class="field">{t.deliveryNote}<input bind:value={deliveryNote} placeholder={t.deliveryPlaceholder} /></label>
       <label class="check">
@@ -238,6 +248,10 @@
     min-width: 0;
     font-size: var(--text-base);
     color: var(--text);
+  }
+
+  input.invalid {
+    border-color: var(--error);
   }
 
   .ends {
@@ -310,11 +324,19 @@
     font-family: var(--font);
   }
 
+  .label-row {
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .label-row .label {
+    margin: 0;
+  }
+
   .passphrase {
     margin: 0 0 14px;
-    font-family: var(--font-mono);
-    font-size: 24px;
-    letter-spacing: 2px;
+    font-size: 18px;
+    white-space: nowrap;
     color: var(--yellow);
   }
 
@@ -326,6 +348,11 @@
 
   .note.warning {
     border-color: var(--warning);
+  }
+
+  .note.danger {
+    color: var(--error);
+    border-color: var(--error);
   }
 
   .error {

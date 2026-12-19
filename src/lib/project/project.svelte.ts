@@ -71,7 +71,12 @@ class ProjectState {
     const sources = { name: t.cFiles, extensions: ["c", "h", "cpp", "hpp", "cc"] };
     const exams = { name: t.examFiles, extensions: ["cbitexam"] };
     const filters = projectsOnly
-      ? [{ name: t.allProjects, extensions: ["cbit", ...imports.extensions] }, projects, imports]
+      ? [
+          { name: t.allProjects, extensions: ["cbit", ...imports.extensions, ...exams.extensions] },
+          projects,
+          imports,
+          exams,
+        ]
       : [
           {
             name: t.projectsAndFiles,
