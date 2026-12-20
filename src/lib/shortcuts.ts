@@ -6,6 +6,7 @@ import { newDialog } from "$lib/project/newDialog.svelte";
 import { settings } from "$lib/settings/settings.svelte";
 import { preferences } from "$lib/settings/preferences.svelte";
 import { presentation } from "$lib/presentation.svelte";
+import { exam } from "$lib/exam/exam.svelte";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -42,7 +43,7 @@ const shortcuts: Shortcut[] = [
   { key: "f", ctrl: true, shift: true, run: () => workspace.format() },
   { key: "f9", run: () => build.runActive() },
   { key: "f9", ctrl: true, run: () => build.buildActive() },
-  { key: "f10", run: () => presentation.toggle() },
+  { key: "f10", run: () => exam.active || presentation.toggle() },
   { key: "f11", run: toggleFullscreen },
   // The debugger's keys are Code::Blocks', which students already know.
   { key: "f8", run: () => debug.start() },

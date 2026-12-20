@@ -3,6 +3,7 @@
   import { clock, exam, examErrorText } from "$lib/exam/exam.svelte";
   import { project, type Entry } from "$lib/project/project.svelte";
   import { workspace } from "$lib/editor/workspace.svelte";
+  import HoldButton from "./HoldButton.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.exam);
@@ -32,12 +33,18 @@
   );
   const timeOf = (date: Date) => date.toLocaleTimeString(i18n.code, { hour: "2-digit", minute: "2-digit" });
 
-  async function handIn(event: SubmitEvent) {
+  function detailsReady() {
+    error = id.trim() && lastName.trim() && firstName.trim() ? null : examErrorText("exam-details");
+    return !error;
+  }
+
+  /** Enter in a field only checks it: handing in needs the button held down. */
+  function onSubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (!id.trim() || !lastName.trim() || !firstName.trim()) {
-      error = examErrorText("exam-details");
-      return;
-    }
+    if (detailsReady()) dialog.querySelector<HTMLButtonElement>(".hold")?.focus();
+  }
+
+  async function handIn() {
     sending = true;
     const result = await exam.finish(id, lastName, firstName);
     sending = false;
@@ -66,7 +73,7 @@
       <button class="secondary" onclick={() => exam.close()}>{t.closeCbit}</button>
     </div>
   {:else}
-    <form onsubmit={handIn}>
+    <form onsubmit={onSubmit}>
       <h2 id="exam-finish-title">{t.finishTitle}</h2>
       <p class="muted">{t.finishExplain}</p>
       <label>
@@ -99,8 +106,11 @@
         <button type="button" class="secondary" disabled={sending} onclick={() => (exam.finishing = false)}>
           {t.keepGoing}
         </button>
-        <button type="submit" class="run" disabled={sending}>{sending ? t.handingIn : t.handIn}</button>
+        <HoldButton onhold={handIn} canStart={detailsReady} disabled={sending} title={t.holdHint}>
+          {sending ? t.handingIn : t.handIn}
+        </HoldButton>
       </div>
+      <p class="hold-hint">{t.holdHint}</p>
     </form>
   {/if}
 </dialog>
@@ -253,10 +263,11 @@
     background: var(--hover);
   }
 
-  .run {
-    font-weight: 600;
-    color: var(--on-run);
-    background: var(--run);
+  .hold-hint {
+    margin: 6px 0 0;
+    text-align: right;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
   }
 
   button:disabled {

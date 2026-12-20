@@ -7,6 +7,7 @@ import { build } from "$lib/build/build.svelte";
 import { project } from "$lib/project/project.svelte";
 import { settings } from "$lib/settings/settings.svelte";
 import { workspace } from "$lib/editor/workspace.svelte";
+import { presentation } from "$lib/presentation.svelte";
 
 export type ExamInfo = {
   path: string;
@@ -80,15 +81,17 @@ class ExamState {
   }
 
   /** Returns an error code, or null once the exam is on. */
-  async start(): Promise<string | null> {
+  /** `late`: after the end time, as agreed with the teacher; it goes into the log. */
+  async start(late = false): Promise<string | null> {
     if (!this.info) return "exam-unreadable";
     try {
-      this.info = await invoke<ExamInfo>("exam_start", { path: this.info.path });
+      this.info = await invoke<ExamInfo>("exam_start", { path: this.info.path, lateAllowed: late });
     } catch (error) {
       return String(error);
     }
     this.active = true;
     settings.examLocked = true;
+    if (presentation.active) await presentation.toggle();
     this.stopListening ??= await listen<{ program: string; title: string }>("exam://closed", (event) =>
       notice.show(format(i18n.t.exam.closed, { name: event.payload.title || event.payload.program })),
     );

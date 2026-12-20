@@ -24,7 +24,7 @@
 
   async function begin() {
     starting = true;
-    const result = await exam.start();
+    const result = await exam.start(ended);
     starting = false;
     error = result && examErrorText(result);
   }
@@ -72,6 +72,7 @@
         </p>
       {:else if ended}
         <p class="note error">{format(t.ended, { time: clock(info.end) })}</p>
+        <p class="note warning">{t.lateNote}</p>
       {/if}
       {#if info.finished && !resuming}
         <p class="note error">{format(t.finishedHere, { time: clock(info.finished) })}</p>
@@ -80,9 +81,13 @@
 
       <div class="actions">
         <button class="secondary" onclick={() => exam.quit()}>{t.quit}</button>
-        <button class="run" disabled={waiting || ended || starting} onclick={begin}>
-          {resuming ? t.resume : t.start}
-        </button>
+        {#if ended}
+          <button class="secondary" disabled={starting} onclick={begin}>{t.startLate}</button>
+        {:else}
+          <button class="run" disabled={waiting || starting} onclick={begin}>
+            {resuming ? t.resume : t.start}
+          </button>
+        {/if}
       </div>
       {#if !exam.openedHere}<p class="hint">{t.quitLogged}</p>{/if}
     </div>

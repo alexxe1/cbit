@@ -99,13 +99,19 @@ avisa si el examen ya se terminó ahí, pero no lo bloquea.
 
 ## 3. Durante el examen
 
-- Antes del horario de inicio, el botón espera. Después del final, no deja empezar.
+- Antes del horario de inicio, el botón espera. Después del final, solo se puede empezar con
+  **Empezar fuera de horario**, pensado para un alumno que llegó tarde con tu permiso: tiene la
+  misma duración que el resto, contada desde que empieza, y al revisar aparece como "Empezó fuera de
+  horario".
+- Un reloj arriba muestra el tiempo que queda (amarillo a los 15 minutos, rojo a los 5). El alumno
+  lo puede ocultar.
 - Al empezar: se vacía el portapapeles, se abre el proyecto y desaparecen Abrir, los recientes,
   "Mostrar en carpeta", los enlaces y las actualizaciones. El programa corre en la terminal
   integrada.
 - Si cbit se cierra o se reinicia la computadora, al abrirlo de nuevo ofrece **Continuar examen** y
   anota qué archivos cambiaron mientras estaba cerrado.
-- **Terminar examen** pide la identificación, apellido y nombre y crea
+- **Terminar examen** pide la identificación, apellido y nombre, y hay que mantener apretado el
+  botón de entregar para evitar un clic sin querer. Crea
   `DNI_Apellido_Nombre.zip` en el Escritorio (o en la carpeta del examen si no hay Escritorio). El
   zip tiene el proyecto, el `.cbitexam` y el registro `exam.cbitlog`.
 - Lo que cbit guarda para sí (el registro y el estado) va en la carpeta `.cbit-exam` dentro del

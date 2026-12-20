@@ -16,7 +16,8 @@
   });
 
   let root: HTMLDivElement;
-  const focusMinutes = () => root.querySelector<HTMLElement>('[data-part="minutes"]')?.focus();
+  const focusPart = (part: Part) => root.querySelector<HTMLElement>(`[data-part="${part}"]`)?.focus();
+  const focusMinutes = () => focusPart("minutes");
   /** The first digit typed into a part, waiting for the second. */
   let typed = $state<{ part: Part; digit: number } | null>(null);
 
@@ -68,7 +69,10 @@
     tabindex="-1"
     aria-hidden="true"
     disabled={up ? parts[part] >= MAX[part] : parts[part] <= 0}
-    onclick={() => step(part, up ? by : -by)}
+    onclick={() => {
+      step(part, up ? by : -by);
+      focusPart(part);
+    }}
   >
     {#if up}<ChevronUp size={14} />{:else}<ChevronDown size={14} />{/if}
   </button>
@@ -90,6 +94,10 @@
       aria-valuemax={MAX[part]}
       aria-valuenow={parts[part]}
       onkeydown={(event) => onKey(event, part)}
+      onpointerdown={(event) => {
+        event.preventDefault();
+        event.currentTarget.focus();
+      }}
       onblur={() => (typed = null)}>{two(parts[part])}</span
     >
     <div class="steps">
@@ -167,6 +175,12 @@
     border-radius: var(--radius-control);
     cursor: default;
     user-select: none;
+  }
+
+  /* Lit on a click too, so it's clear which part the keys and arrows change. */
+  .digits:focus {
+    color: var(--yellow);
+    border-color: var(--yellow);
   }
 
   .digits:focus-visible {

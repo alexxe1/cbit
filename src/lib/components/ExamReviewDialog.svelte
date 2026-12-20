@@ -131,6 +131,7 @@
     const list: string[] = [];
     const changed = e.changed as string[];
     if (changed?.length) list.push(format(t.eventChanged, { names: changed.join(", ") }));
+    if (e.late && review) list.push(format(t.eventLate, { time: clock(review.end) }));
     if (e.finished_before) list.push(format(t.eventFinishedBefore, { time: clock(String(e.finished_before)) }));
     return list;
   }
@@ -138,7 +139,7 @@
   const mark = (ok: boolean) => (ok ? "✔" : "✘");
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="exam-review-title" onclose={() => examTools.close()}>
+<dialog bind:this={dialog} class:wide={review} aria-labelledby="exam-review-title" onclose={() => examTools.close()}>
   <h2 id="exam-review-title">{review ? review.title : t.reviewTitle}</h2>
 
   {#if !review}
@@ -146,18 +147,20 @@
       <div class="field">
         <span class="label">{t.original}</span>
         <div class="row">
-          <span class="mono path">{original ? baseName(original) : ""}</span>
           <button type="button" class="secondary" onclick={chooseExam}>{t.chooseExam}</button>
+          {#if original}<span class="mono path">{baseName(original)}</span>{/if}
         </div>
       </div>
       <div class="field">
         <span class="label">{t.deliveries}</span>
         <div class="row">
-          <span class="mono path">
-            {paths.length === 1 ? baseName(paths[0]) : paths.length ? format(t.deliveriesCount, { count: paths.length }) : ""}
-          </span>
           <button type="button" class="secondary" onclick={chooseZips}>{t.chooseZips}</button>
           <button type="button" class="secondary" onclick={chooseFolder}>{t.chooseZipFolder}</button>
+          {#if paths.length}
+            <span class="mono path">
+              {paths.length === 1 ? baseName(paths[0]) : format(t.deliveriesCount, { count: paths.length })}
+            </span>
+          {/if}
         </div>
       </div>
       <label class="field">
@@ -233,7 +236,7 @@
 
 <style>
   dialog {
-    width: min(760px, calc(100vw - 32px));
+    width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
     padding: 20px 22px;
     color: var(--text);
@@ -241,6 +244,10 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sheet);
     user-select: text;
+  }
+
+  dialog.wide {
+    width: min(760px, calc(100vw - 32px));
   }
 
   dialog[open] {

@@ -2,9 +2,9 @@
   import { onMount } from "svelte";
   import { Eye, EyeOff } from "@lucide/svelte";
   import { format, i18n } from "$lib/i18n/i18n.svelte";
-  import { clock, parseTime } from "$lib/exam/exam.svelte";
+  import { parseTime } from "$lib/exam/exam.svelte";
 
-  let { start, end }: { start: string; end: string } = $props();
+  let { start, end, started }: { start: string; end: string; started: string | null } = $props();
 
   const WARN_MINUTES = 15;
   const URGENT_MINUTES = 5;
@@ -17,10 +17,15 @@
     return () => clearInterval(timer);
   });
 
+  /** A late start, agreed with the teacher, gets the whole duration from then on. */
+  const span = $derived.by(() => {
+    const from = parseTime(start).getTime();
+    const to = parseTime(end).getTime();
+    const begun = started ? parseTime(started).getTime() : 0;
+    return begun >= to ? { from: begun, to: begun + to - from } : { from, to };
+  });
   /** Before the start time the whole duration is left. */
-  const left = $derived(
-    Math.max(0, parseTime(end).getTime() - Math.max(now, parseTime(start).getTime())),
-  );
+  const left = $derived(Math.max(0, span.to - Math.max(now, span.from)));
   const minutesLeft = $derived(left / 60000);
 
   function text(ms: number) {
@@ -32,7 +37,7 @@
   const t = $derived(i18n.t.exam);
 </script>
 
-<div class="timer" title={format(t.endsAt, { time: clock(end) })}>
+<div class="timer" title={format(t.endsAt, { time: new Date(span.to).toLocaleTimeString(i18n.code, { hour: "2-digit", minute: "2-digit" }) })}>
   {#if !hidden}
     <span
       class="left"

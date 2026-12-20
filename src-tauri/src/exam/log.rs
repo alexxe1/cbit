@@ -24,6 +24,9 @@ pub enum Event {
         finished_before: Option<String>,
         /// Files changed while cbit was closed.
         changed: Vec<String>,
+        /// Started after the end time, as agreed with the teacher.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        late: bool,
     },
     Closed { program: String, title: String, forced: bool },
     /// Simulation mode: what would have been closed.

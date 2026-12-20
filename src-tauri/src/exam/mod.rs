@@ -269,10 +269,10 @@ pub fn exam_load(app: AppHandle, path: String) -> Result<ExamInfo, String> {
     Ok(info(&exam, &read_progress(&app, &exam)))
 }
 
-/// Starts the exam, or picks it up again after cbit closed. Refused only when its time is over
-/// and it never started here.
+/// Starts the exam, or picks it up again after cbit closed. Once its time is over, a new start
+/// needs `late`, which goes into the log for the teacher.
 #[tauri::command]
-pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String) -> Result<ExamInfo, String> {
+pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String, late_allowed: bool) -> Result<ExamInfo, String> {
     let exam = load(Path::new(&path))?;
     let mut progress = read_progress(&app, &exam);
     let now = chrono::Local::now().naive_local();
@@ -280,7 +280,8 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String) -> Resu
     if now < exam.start {
         return Err("exam-waiting".into());
     }
-    if now >= exam.end && !resumed {
+    let late = now >= exam.end && !resumed;
+    if late && !late_allowed {
         return Err("exam-ended".into());
     }
 
@@ -298,7 +299,7 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String) -> Resu
     write_progress(&app, &exam, &progress);
 
     let mut log = Log::open(&exam.data_dir(), exam.key.clone());
-    log.write(Event::Started { resumed, finished_before, changed });
+    log.write(Event::Started { resumed, finished_before, changed, late });
     let root = fs::canonicalize(&exam.project_dir).map_err(|e| e.to_string())?;
     *ACTIVE_ROOT.write().unwrap_or_else(PoisonError::into_inner) = Some(root);
     let result = info(&exam, &progress);

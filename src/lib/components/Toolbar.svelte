@@ -62,13 +62,18 @@
   const zoomButtons = $derived<IconButton[]>([
     { icon: ZoomOut, label: t.zoomOut, shortcut: "Ctrl+-", action: () => settings.zoom(-1) },
     { icon: ZoomIn, label: t.zoomIn, shortcut: "Ctrl++", action: () => settings.zoom(1) },
-    {
-      icon: Presentation,
-      label: t.presentation,
-      shortcut: "F10",
-      action: () => presentation.toggle(),
-      pressed: presentation.active,
-    },
+    // Presentation mode is for the teacher's projector, not for an exam.
+    ...(exam.active
+      ? []
+      : [
+          {
+            icon: Presentation,
+            label: t.presentation,
+            shortcut: "F10",
+            action: () => presentation.toggle(),
+            pressed: presentation.active,
+          },
+        ]),
     { icon: Settings, label: t.preferences, shortcut: "Ctrl+,", action: () => preferences.show() },
   ]);
 
@@ -209,7 +214,7 @@
 
   <div class="spacer"></div>
   {#if exam.active && exam.info}
-    <ExamTimer start={exam.info.start} end={exam.info.end} />
+    <ExamTimer start={exam.info.start} end={exam.info.end} started={exam.info.started} />
     <button class="exam-finish" onclick={() => (exam.finishing = true)}>{i18n.t.exam.finish}</button>
   {/if}
   {@render iconGroup(zoomButtons)}
@@ -233,10 +238,16 @@
     outline-offset: 2px;
   }
 
+  /* A narrow window (or presentation mode) gets a second row rather than squeezed buttons. */
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 6px 12px;
+  }
+
+  .toolbar > :not(.spacer) {
+    flex-shrink: 0;
   }
 
   /* Groups are told apart by a line, not boxes: only the build group has a frame. */
