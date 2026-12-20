@@ -180,6 +180,15 @@ class ProjectState {
    */
   async open(file: string, { quiet = false, remember = true } = {}): Promise<boolean> {
     if (this.beforeOpen && !(await this.beforeOpen(file))) return false;
+    // A project whose exam is on opens as the exam, never in normal mode.
+    if (!settings.examLocked && isTauri()) {
+      const examFile = await invoke<string | null>("exam_for_project", { projectFile: file }).catch(() => null);
+      if (examFile) {
+        const { exam } = await import("$lib/exam/exam.svelte");
+        await exam.openFile(examFile);
+        return false;
+      }
+    }
     let project: Project;
     try {
       project = await invoke<Project>("open_project", { file });

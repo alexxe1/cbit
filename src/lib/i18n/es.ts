@@ -502,6 +502,8 @@ export const es: Translation = {
     closedCount: "{count} programas cerrados",
     buildCount: "{count} compilaciones",
     events: "Qué pasó",
+    eventWithProgram: "{text} (cbit {version}, {program})",
+    alertPrograms: "Se usaron distintos cbit en este examen: {programs}",
     eventStarted: "Empezó el examen",
     eventResumed: "cbit se volvió a abrir y el examen continuó",
     eventChanged: "Archivos cambiados mientras cbit estaba cerrado: {names}",

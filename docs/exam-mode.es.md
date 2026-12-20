@@ -108,6 +108,13 @@ carpeta, en la de arriba y en las carpetas que hay ahí (tiene que haber uno sol
 Con cbit instalado, también se abre con doble clic sobre el `.cbitexam`.
 También se le puede pasar la ruta del `.cbitexam` como argumento (`cbit.exe "Primer parcial.cbitexam"`).
 
+Da igual por dónde entre el alumno (el `cbit.exe` portable, el `.cbitexam` o el `.cbit` del
+proyecto, con un cbit instalado en la computadora): desde una hora antes del inicio hasta el final,
+y mientras haya un examen empezado y no entregado, el proyecto solo se abre como examen, con su
+pantalla de inicio. Días antes, tú puedes abrir el proyecto normalmente para prepararlo. El registro
+anota qué cbit se usó (versión y ubicación); si en un mismo examen se usó más de uno, aparece un
+aviso al corregir.
+
 Si la misma computadora se usa en varios turnos, copia la carpeta de nuevo para cada turno: cbit
 avisa si el examen ya se terminó ahí, pero no lo bloquea.
 

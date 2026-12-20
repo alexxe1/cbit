@@ -30,6 +30,11 @@ pub enum Event {
         /// The changed files as they were found, to compare with the copy from before.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         files: BTreeMap<String, String>,
+        /// Which cbit ran it: version and program file (the portable one, or one installed).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        version: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        program: String,
     },
     /// cbit closing mid-exam, with a copy of the sources: what changes before it opens again shows.
     Suspended { files: BTreeMap<String, String> },

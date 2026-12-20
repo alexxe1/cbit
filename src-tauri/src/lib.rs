@@ -107,6 +107,7 @@ pub fn run() {
             terminal::terminal_stop,
             crash::set_ui_language,
             exam::exam_find,
+            exam::exam_for_project,
             exam::exam_load,
             exam::exam_start,
             exam::grading::grading_create,

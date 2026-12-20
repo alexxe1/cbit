@@ -502,6 +502,8 @@ export const en = {
     closedCount: "{count} programs closed",
     buildCount: "{count} builds",
     events: "What happened",
+    eventWithProgram: "{text} (cbit {version}, {program})",
+    alertPrograms: "Different copies of cbit were used in this exam: {programs}",
     eventStarted: "Started the exam",
     eventResumed: "cbit opened again and the exam continued",
     eventChanged: "Files changed while cbit was closed: {names}",

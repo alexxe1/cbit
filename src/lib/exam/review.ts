@@ -69,6 +69,9 @@ export function alerts(d: Delivery, end: string): string[] {
     list.push(...warnings(e, end));
     if (e.kind === "not_closed") list.push(describe(e));
   }
+  // Normally the exam's own (portable) cbit; another one, installed on the computer, shows here.
+  const programs = new Set(attempt(d).flatMap((e) => (e.kind === "started" && e.program ? [String(e.program)] : [])));
+  if (programs.size > 1) list.push(format(t.alertPrograms, { programs: [...programs].join(", ") }));
   const late = minutesLate(d, end);
   if (late) list.push(format(t.alertLate, { minutes: late }));
   if (nameMismatch(d)) list.push(t.nameMismatch);
@@ -81,8 +84,10 @@ export function describe(e: Entry): string {
   const t = i18n.t.examTools;
   const name = String(e.title || e.program || "");
   switch (e.kind) {
-    case "started":
-      return e.resumed ? t.eventResumed : t.eventStarted;
+    case "started": {
+      const text = e.resumed ? t.eventResumed : t.eventStarted;
+      return e.program ? format(t.eventWithProgram, { text, version: String(e.version), program: String(e.program) }) : text;
+    }
     case "quit":
       return t.eventQuit;
     case "suspended":

@@ -271,6 +271,31 @@ pub fn exam_find() -> Option<String> {
     None
 }
 
+/// How long before the start an exam's project already opens as the exam: a student at the lab
+/// computer early shouldn't get the project in normal mode.
+const OPENS_AS_EXAM_BEFORE: chrono::TimeDelta = chrono::TimeDelta::minutes(60);
+
+/// The .cbitexam a project belongs to, if that exam is about to start, on, or was started here and
+/// not handed in: then the project only opens as the exam, whichever file was double-clicked. Days
+/// before, the teacher can still open it to prepare it.
+#[tauri::command]
+pub fn exam_for_project(app: AppHandle, project_file: String) -> Option<String> {
+    let project_dir = Path::new(&project_file).parent()?;
+    let own = fs::canonicalize(project_dir).ok()?;
+    let candidates = exams_in(project_dir).into_iter().chain(project_dir.parent().map(exams_in).unwrap_or_default());
+    let now = chrono::Local::now().naive_local();
+    candidates
+        .filter_map(|path| load(&path).ok())
+        .filter(|exam| fs::canonicalize(&exam.project_dir).is_ok_and(|dir| dir == own))
+        .find(|exam| opens_as_exam(exam, &read_progress(&app, exam), now))
+        .map(|exam| exam.path.to_string_lossy().into_owned())
+}
+
+fn opens_as_exam(exam: &Exam, progress: &Progress, now: NaiveDateTime) -> bool {
+    let in_progress = progress.started.is_some() && progress.finished.is_none();
+    in_progress || (now >= exam.start - OPENS_AS_EXAM_BEFORE && now < exam.end)
+}
+
 fn entries(dir: &Path) -> impl Iterator<Item = PathBuf> {
     fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|item| item.path())
 }
@@ -316,7 +341,9 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String, late_al
 
     let mut log = Log::open(&exam.data_dir(), exam.key.clone());
     let files = delivery::source_texts(&exam.project_dir).into_iter().filter(|(name, _)| changed.contains(name)).collect();
-    log.write(Event::Started { resumed, finished_before, changed, late, files });
+    let version = app.package_info().version.to_string();
+    let program = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    log.write(Event::Started { resumed, finished_before, changed, late, files, version, program });
     let root = fs::canonicalize(&exam.project_dir).map_err(|e| e.to_string())?;
     *ACTIVE_ROOT.write().unwrap_or_else(PoisonError::into_inner) = Some(root);
     let result = info(&exam, &progress);
@@ -408,6 +435,22 @@ mod tests {
         );
         fs::write(dir.join("Primer parcial.cbitexam"), text).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_project_opens_as_its_exam_only_around_it_or_while_unfinished() {
+        let dir = exam_folder("opens", "2030-05-10 19:00", "2030-05-10 21:00");
+        let exam = load(&dir.join("Primer parcial.cbitexam")).unwrap();
+        let at = |text: &str| parse_time(text).unwrap();
+        let fresh = Progress::default();
+        assert!(!opens_as_exam(&exam, &fresh, at("2030-05-08 10:00")), "the teacher prepares it days before");
+        assert!(opens_as_exam(&exam, &fresh, at("2030-05-10 18:30")));
+        assert!(opens_as_exam(&exam, &fresh, at("2030-05-10 20:00")));
+        assert!(!opens_as_exam(&exam, &fresh, at("2030-05-10 21:30")));
+        let unfinished = Progress { started: Some("2030-05-10 19:05:00".into()), ..Progress::default() };
+        assert!(opens_as_exam(&exam, &unfinished, at("2030-05-11 09:00")));
+        let finished = Progress { finished: Some("2030-05-10 20:40:00".into()), ..unfinished };
+        assert!(!opens_as_exam(&exam, &finished, at("2030-05-11 09:00")));
     }
 
     #[test]
