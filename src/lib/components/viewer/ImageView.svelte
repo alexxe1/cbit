@@ -33,7 +33,9 @@
       {t.fitImage}
     </button>
   </div>
-  <div class="scroller" class:fit={!actualSize}>
+  <!-- Focusable so the keyboard can scroll it (arrows, Page Down). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="scroller" tabindex="0" role="region" aria-label={path.split(/[\\/]/).pop()} class:fit={!actualSize}>
     {#if error}<p class="error">{format(t.openError, { error })}</p>{/if}
     {#if url}
       <img

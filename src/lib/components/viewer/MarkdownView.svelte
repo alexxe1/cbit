@@ -101,7 +101,9 @@
       {t.editMarkdown}
     </button>
   </div>
-  <div class="scroller">
+  <!-- Focusable so the keyboard can scroll it (arrows, Page Down). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="scroller" tabindex="0" role="region" aria-label={path.split(/[\\/]/).pop()}>
     {#if error}<p class="error">{format(t.openError, { error })}</p>{/if}
     <!-- Clicks are caught here for the links inside, which keep their own keyboard behavior. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

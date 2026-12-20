@@ -176,7 +176,9 @@
     <button class="icon" title={t.zoomIn} aria-label={t.zoomIn} onclick={() => step(1)}><Plus size={15} /></button>
     <button class="text-button" aria-pressed={zoom === null} onclick={() => setZoom(null)}>{t.fitWidth}</button>
   </div>
-  <div class="scroller" bind:this={scroller} onscroll={onScroll} use:wheelZoom>
+  <!-- Focusable so the keyboard can scroll it (arrows, Page Down). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="scroller" tabindex="0" role="region" aria-label={path.split(/[\\/]/).pop()} bind:this={scroller} onscroll={onScroll} use:wheelZoom>
     {#if error}<p class="error">{format(t.openError, { error })}</p>{/if}
     <div class="pages" bind:this={pagesBox}></div>
   </div>
