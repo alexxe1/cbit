@@ -36,6 +36,8 @@ async function showError(text: string, error: unknown) {
 
 class ProjectState {
   current = $state.raw<Project | null>(null);
+  /** A mode that owns the open project (grading) may refuse to let another one in. */
+  beforeOpen: ((file: string) => Promise<boolean>) | null = null;
   tree = $state.raw<Entry[]>([]);
   /** Paths of the folders open in the tree. */
   expanded = new SvelteSet<string>();
@@ -170,6 +172,7 @@ class ProjectState {
    * `remember`: false keeps it out of the recent projects (an exam's project).
    */
   async open(file: string, { quiet = false, remember = true } = {}): Promise<boolean> {
+    if (this.beforeOpen && !(await this.beforeOpen(file))) return false;
     let project: Project;
     try {
       project = await invoke<Project>("open_project", { file });

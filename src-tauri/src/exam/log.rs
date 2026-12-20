@@ -27,7 +27,12 @@ pub enum Event {
         /// Started after the end time, as agreed with the teacher.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         late: bool,
+        /// The changed files as they were found, to compare with the copy from before.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        files: BTreeMap<String, String>,
     },
+    /// cbit closing mid-exam, with a copy of the sources: what changes before it opens again shows.
+    Suspended { files: BTreeMap<String, String> },
     Closed { program: String, title: String, forced: bool },
     /// Simulation mode: what would have been closed.
     WouldClose { program: String, title: String },

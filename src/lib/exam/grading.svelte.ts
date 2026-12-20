@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { message } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { i18n } from "$lib/i18n/i18n.svelte";
 import { project } from "$lib/project/project.svelte";
 import { pickFiles } from "$lib/fileDialogs";
 import { examErrorText } from "$lib/exam/errors";
 import type { Delivery } from "$lib/exam/review";
 
-export type Mark = { grade: string; comment: string; done: boolean };
+export type Mark = { grade: string; comment: string; done: boolean; ignored: boolean };
 export type Student = { delivery: Delivery; folder: string; project: string | null; mark: Mark };
 export type GradingView = { path: string; title: string; end: string; students: Student[] };
 
@@ -50,10 +50,38 @@ class Grading {
     }
   }
 
-  async openDialog() {
+  /** True if a grading file was opened. */
+  async openDialog(): Promise<boolean> {
     const t = i18n.t.examTools;
     const [path] = await pickFiles({ filters: [{ name: t.gradingFiles, extensions: [GRADING_EXTENSION] }] });
     if (path) await this.open(path);
+    return !!path && this.active;
+  }
+
+  /** Students that count: the ones not set aside. */
+  get counted(): Student[] {
+    return this.view?.students.filter((s) => !s.mark.ignored) ?? [];
+  }
+
+  private isStudentProject(file: string) {
+    return !!this.view?.students.some((s) => s.project && samePath(s.project, file));
+  }
+
+  /** Another project means leaving grading: asked first, since it's easy to do by accident. */
+  private async beforeOpen(file: string): Promise<boolean> {
+    if (!this.view || this.isStudentProject(file)) return true;
+    const t = i18n.t.examTools;
+    const leave = await ask(t.leaveGrading, {
+      kind: "warning",
+      okLabel: t.leaveGradingOk,
+      cancelLabel: i18n.t.dialogs.cancel,
+    });
+    if (leave) await this.close();
+    return leave && !this.view;
+  }
+
+  constructor() {
+    project.beforeOpen = (file) => this.beforeOpen(file);
   }
 
   /** Opens the student's project in cbit, to read, build and run it. */
@@ -94,7 +122,7 @@ class Grading {
     const separator = (1.5).toLocaleString(i18n.code).includes(",") ? ";" : ",";
     const cell = (text: string) => (/[";,\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
     const rows = [[t.csvFile, t.csvId, t.csvLastName, t.csvFirstName, t.csvGrade, t.csvDone, t.csvComment]];
-    for (const s of this.view.students) {
+    for (const s of this.counted) {
       const finished = s.delivery.entries.findLast((e) => e.kind === "finished");
       rows.push([
         s.delivery.file,
@@ -124,7 +152,7 @@ class Grading {
       }
     }
     this.pending.clear();
-    if (project.current && this.view?.students.some((s) => s.project && samePath(s.project, project.current!.file))) {
+    if (project.current && this.isStudentProject(project.current.file)) {
       if (!(await project.close())) return;
     }
     this.view = null;

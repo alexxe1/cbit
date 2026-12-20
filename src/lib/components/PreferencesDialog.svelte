@@ -58,9 +58,9 @@
     examTools.show(mode);
   }
 
-  function continueGrading() {
-    preferences.close();
-    grading.openDialog();
+  /** Preferences stay open if the file dialog is cancelled. */
+  async function continueGrading() {
+    if (await grading.openDialog()) preferences.close();
   }
 
   function openFolder() {

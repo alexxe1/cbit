@@ -19,6 +19,8 @@ pub struct Mark {
     grade: String,
     comment: String,
     done: bool,
+    /// Set aside: added by mistake, or not to be graded. Kept on disk and in the file.
+    ignored: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -286,7 +288,7 @@ mod tests {
             }],
         };
         write(&path, &file).unwrap();
-        let mark = Mark { grade: "8".into(), comment: "Bien".into(), done: true };
+        let mark = Mark { grade: "8".into(), comment: "Bien".into(), done: true, ignored: false };
         grading_mark(path.to_string_lossy().into_owned(), 0, mark.clone()).unwrap();
         let opened = grading_open(path.to_string_lossy().into_owned()).unwrap();
         assert_eq!(opened.students[0].mark, mark);

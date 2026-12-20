@@ -82,6 +82,8 @@ export function describe(e: Entry): string {
       return e.resumed ? t.eventResumed : t.eventStarted;
     case "quit":
       return t.eventQuit;
+    case "suspended":
+      return t.eventSuspended;
     case "closed":
       return format(e.forced ? t.eventForced : t.eventClosed, { name });
     case "would_close":
@@ -112,4 +114,36 @@ export const checkMark = (ok: boolean) => (ok ? "✔" : "✘");
 /** Something failed or deserves a look. */
 export function hasProblems(d: Delivery, end: string): boolean {
   return d.exam !== "same" || d.log !== "ok" || d.files !== "same" || alerts(d, end).length > 0;
+}
+
+export type Change = {
+  name: string;
+  /** When cbit came back and found it changed. */
+  time: string;
+  before: string | null;
+  after: string | null;
+  /** Where `before` comes from: cbit closing, or a build when cbit didn't close cleanly. */
+  beforeFrom: { kind: "suspended" | "build"; time: string } | null;
+};
+
+/** Files changed while cbit was closed, with the copy from before and the one found after. */
+export function changesWhileClosed(d: Delivery): Change[] {
+  const entries = attempt(d);
+  return entries.flatMap((e, index) => {
+    const changed = (e.changed as string[] | undefined) ?? [];
+    if (e.kind !== "started" || !changed.length) return [];
+    const after = (e.files as Record<string, string> | undefined) ?? {};
+    return changed.map((name) => {
+      const earlier = entries
+        .slice(0, index)
+        .findLast((x) => (x.kind === "suspended" || x.kind === "build") && name in (x.files as object));
+      return {
+        name,
+        time: e.time,
+        before: earlier ? (earlier.files as Record<string, string>)[name] : null,
+        after: after[name] ?? null,
+        beforeFrom: earlier ? { kind: earlier.kind as "suspended" | "build", time: earlier.time } : null,
+      };
+    });
+  });
 }

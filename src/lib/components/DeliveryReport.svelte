@@ -1,8 +1,10 @@
 <script lang="ts">
   import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { clock } from "$lib/exam/exam.svelte";
+  import { diffLines } from "$lib/exam/diff";
   import {
     alerts,
+    changesWhileClosed,
     attempt,
     checkMark,
     count,
@@ -22,6 +24,8 @@
   const finished = $derived(finishedEntry(d));
   const started = $derived(startedAt(d));
   const note = $derived(studentNote(d));
+  const alertList = $derived(alerts(d, end));
+  const changes = $derived(changesWhileClosed(d));
   const facts = $derived(
     [
       started ? format(t.started, { time: clock(started) }) : "",
@@ -52,7 +56,28 @@
     <span class="mono code">{t.code} {d.code}</span>
   </span>
   <span class="facts">{facts}</span>
-  {#each alerts(d, end) as alert}<span class="bad">{alert}</span>{/each}
+  {#if alertList.length}
+    <ul class="alerts">
+      {#each alertList as alert}<li>{alert}</li>{/each}
+    </ul>
+  {/if}
+  {#each changes as change (change.time + change.name)}
+    <details class="change">
+      <summary>{format(t.viewChanges, { name: change.name, time: clock(change.time) })}</summary>
+      <p class="muted">
+        {change.beforeFrom
+          ? format(change.beforeFrom.kind === "suspended" ? t.changesSinceClose : t.changesSinceBuild, {
+              time: clock(change.beforeFrom.time),
+            })
+          : t.changesNew}
+        {#if change.after === null}{t.changesDeleted}{/if}
+      </p>
+      <pre class="diff">{#each diffLines(change.before ?? "", change.after ?? "") as line}{#if line.kind === "gap"}<span
+              class="gap">{format(t.diffGap, { count: line.count })}</span
+            >{:else}<span class={line.kind}>{line.kind === "added" ? "+ " : line.kind === "removed" ? "- " : "  "}{line.text}</span
+            >{/if}{/each}</pre>
+    </details>
+  {/each}
   {#if note}
     <p class="note"><span class="note-label">{t.studentNote}</span>{note}</p>
   {/if}
@@ -115,6 +140,40 @@
 
   .bad {
     color: var(--error);
+  }
+
+  .alerts {
+    margin: 2px 0;
+    padding-left: 18px;
+    color: var(--error);
+  }
+
+  .alerts li {
+    padding: 1px 0;
+  }
+
+  .muted {
+    margin: 4px 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .diff span {
+    display: block;
+    white-space: pre;
+  }
+
+  .diff .added {
+    color: var(--success);
+  }
+
+  .diff .removed {
+    color: var(--error);
+  }
+
+  .diff .gap {
+    color: var(--text-muted);
+    font-style: italic;
   }
 
   .note {

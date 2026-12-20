@@ -300,7 +300,8 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String, late_al
     write_progress(&app, &exam, &progress);
 
     let mut log = Log::open(&exam.data_dir(), exam.key.clone());
-    log.write(Event::Started { resumed, finished_before, changed, late });
+    let files = delivery::source_texts(&exam.project_dir).into_iter().filter(|(name, _)| changed.contains(name)).collect();
+    log.write(Event::Started { resumed, finished_before, changed, late, files });
     let root = fs::canonicalize(&exam.project_dir).map_err(|e| e.to_string())?;
     *ACTIVE_ROOT.write().unwrap_or_else(PoisonError::into_inner) = Some(root);
     let result = info(&exam, &progress);
@@ -340,7 +341,8 @@ pub fn exam_build(state: State<ExamState>, ok: bool) {
 /// cbit is closing mid-exam: remember the files, to spot edits before it opens again.
 #[tauri::command]
 pub fn exam_suspend(app: AppHandle, state: State<ExamState>) {
-    if let Some(session) = state.0.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+    if let Some(session) = state.0.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        session.log.write(Event::Suspended { files: delivery::source_texts(&session.exam.project_dir) });
         let mut progress = read_progress(&app, &session.exam);
         progress.files = delivery::file_hashes(&session.exam.project_dir);
         write_progress(&app, &session.exam, &progress);

@@ -10,7 +10,7 @@
   const t = $derived(i18n.t.examTools);
   const view = $derived(grading.view);
   const student = $derived(view?.students[grading.current]);
-  const done = $derived(view?.students.filter((s) => s.mark.done).length ?? 0);
+  const done = $derived(grading.counted.filter((s) => s.mark.done).length);
 
   async function exportCsv() {
     const path = await grading.exportCsv();
@@ -29,7 +29,7 @@
     <header>
       <div class="title">
         <h2>{view.title}</h2>
-        <p class="muted">{format(t.gradedCount, { done, total: view.students.length })}</p>
+        <p class="muted">{format(t.gradedCount, { done, total: grading.counted.length })}</p>
       </div>
       <button class="icon" title={t.stopGrading} aria-label={t.stopGrading} onclick={() => grading.close()}>
         <X size={16} />
@@ -39,7 +39,13 @@
     <ol class="students" aria-label={t.students}>
       {#each view.students as s, i (s.folder)}
         <li>
-          <button class="student" class:current={i === grading.current} onclick={() => grading.select(i)}>
+          <button
+            class="student"
+            class:current={i === grading.current}
+            class:ignored={s.mark.ignored}
+            title={s.mark.ignored ? t.ignoredHint : undefined}
+            onclick={() => grading.select(i)}
+          >
             <span class="name">{studentName(s.delivery)}</span>
             {#if hasProblems(s.delivery, view.end)}<span class="bad" title={t.hasWarnings}>✘</span>{/if}
             {#if s.mark.grade}<span class="grade">{s.mark.grade}</span>{/if}
@@ -69,6 +75,7 @@
             <ChevronRight size={16} />
           </button>
         </div>
+        {#if student.mark.ignored}<p class="missing">{t.ignoredHint}</p>{/if}
         {#if !student.project}
           <p class="missing">{t.noProject}</p>
           <button class="secondary" onclick={() => revealItemInDir(student.folder)}>{t.revealFolder}</button>
@@ -102,6 +109,12 @@
         </label>
 
         <DeliveryReport d={student.delivery} end={view.end} compact />
+        <button
+          class="secondary"
+          onclick={() => grading.mark(grading.current, { ignored: !student.mark.ignored })}
+        >
+          {student.mark.ignored ? t.includeDelivery : t.ignoreDelivery}
+        </button>
       {:else}
         <p class="muted">{t.pickStudent}</p>
       {/if}
@@ -159,7 +172,7 @@
     flex-shrink: 0;
     max-height: 32%;
     margin: 0;
-    padding: 0;
+    padding: 3px;
     overflow-y: auto;
     list-style: none;
     border-top: 1px solid var(--border);
@@ -182,6 +195,11 @@
 
   .student.current {
     background: var(--active);
+  }
+
+  .student.ignored .name {
+    color: var(--text-muted);
+    text-decoration: line-through;
   }
 
   .student .name {
@@ -207,9 +225,11 @@
     color: var(--success);
   }
 
+  /* The padding keeps focus rings inside the scrolling box, where they'd be cut. */
   .detail {
     flex: 1;
     min-height: 0;
+    padding: 3px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
