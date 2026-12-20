@@ -252,6 +252,7 @@ pub struct Delivery {
     /// "same", "different" or "unknown": the files against what the log saw at the end.
     files: &'static str,
     code: String,
+    rezipped: bool,
     entries: Vec<Entry>,
     error: Option<String>,
 }
@@ -268,25 +269,44 @@ struct Unpacked {
     exam: Option<Vec<u8>>,
     log: Option<String>,
     hashes: BTreeMap<String, String>,
+    /// Not the zip cbit made: it was unpacked and packed again.
+    rezipped: bool,
 }
 
 fn unpack(path: &Path) -> io::Result<Unpacked> {
     let mut archive = zip::ZipArchive::new(File::open(path)?).map_err(io::Error::other)?;
-    let mut unpacked = Unpacked { exam: None, log: None, hashes: BTreeMap::new() };
+    let mut files = Vec::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(io::Error::other)?;
         if entry.is_dir() || entry.size() > MAX_ENTRY {
             continue;
         }
         let name = entry.name().map_err(io::Error::other)?.to_string();
+        // What the zip tools of macOS and the hidden folders of cbit leave behind.
+        if name.starts_with("__MACOSX/") || name.split('/').any(|part| part.starts_with('.')) {
+            continue;
+        }
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes)?;
+        files.push((name, bytes));
+    }
+
+    // Unzipped and zipped again, a delivery usually gains a folder around everything.
+    let wrapper = files.first().and_then(|(name, _)| name.split_once('/')).map(|(top, _)| format!("{top}/"));
+    let rezipped = wrapper.filter(|top| {
+        files.iter().all(|(name, _)| name.starts_with(top.as_str()))
+            && files.iter().any(|(name, _)| &name[top.len()..] == log::LOG_NAME)
+    });
+
+    let mut unpacked = Unpacked { exam: None, log: None, hashes: BTreeMap::new(), rezipped: rezipped.is_some() };
+    for (name, bytes) in files {
+        let name = rezipped.as_deref().map_or(name.as_str(), |top| &name[top.len()..]);
         match name.split_once('/') {
             Some((_, inner)) => {
                 unpacked.hashes.insert(inner.to_string(), keys::sha256_hex(&bytes));
             }
             None if name == log::LOG_NAME => unpacked.log = Some(String::from_utf8_lossy(&bytes).into_owned()),
-            None if project::has_extension(Path::new(&name), &[super::EXAM_EXTENSION]) => unpacked.exam = Some(bytes),
+            None if project::has_extension(Path::new(name), &[super::EXAM_EXTENSION]) => unpacked.exam = Some(bytes),
             None => {}
         }
     }
@@ -302,6 +322,7 @@ fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretKey) -> Deli
         broken_lines: 0,
         files: "unknown",
         code: String::new(),
+        rezipped: false,
         entries: Vec::new(),
         error: None,
     };
@@ -312,6 +333,7 @@ fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretKey) -> Deli
             return delivery;
         }
     };
+    delivery.rezipped = unpacked.rezipped;
     let delivered_exam_hash = unpacked.exam.as_deref().map(keys::sha256_hex);
     if let Some(hash) = &delivered_exam_hash {
         delivery.exam = if hash == exam_hash { "same" } else { "different" };
@@ -407,6 +429,24 @@ mod tests {
         let delivery = review_one(&zip, &session.exam.hash, &key);
         assert_eq!(delivery.files, "different");
         assert_ne!(delivery.code, code);
+
+        // Or unpacks the zip, which wraps it all in a folder, and packs that folder again.
+        let rezipped = dir.join("rezipped.zip");
+        let mut original = zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap();
+        let mut writer = zip::ZipWriter::new(File::create(&rezipped).unwrap());
+        for i in 0..original.len() {
+            let mut entry = original.by_index(i).unwrap();
+            let name = format!("40123456_Perez_Juan/{}", entry.name().unwrap());
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            writer.start_file(name, SimpleFileOptions::default()).unwrap();
+            io::Write::write_all(&mut writer, &bytes).unwrap();
+        }
+        writer.start_file("40123456_Perez_Juan/.DS_Store", SimpleFileOptions::default()).unwrap();
+        writer.finish().unwrap();
+        let delivery = review_one(&rezipped, &session.exam.hash, &key);
+        assert_eq!((delivery.exam, delivery.log, delivery.files), ("same", "ok", "different"));
+        assert!(delivery.rezipped);
     }
 
     #[test]

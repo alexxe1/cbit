@@ -3,7 +3,7 @@
   import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { examTools } from "$lib/exam/examTools.svelte";
   import { examErrorText } from "$lib/exam/errors";
-  import { clock } from "$lib/exam/exam.svelte";
+  import { clock, parseTime } from "$lib/exam/exam.svelte";
   import { pickFiles, pickFolder } from "$lib/fileDialogs";
 
   type Entry = { n: number; time: string; kind: string } & Record<string, unknown>;
@@ -14,6 +14,7 @@
     brokenLines: number;
     files: "same" | "different" | "unknown";
     code: string;
+    rezipped: boolean;
     entries: Entry[];
     error: string | null;
   };
@@ -98,9 +99,25 @@
     return simple(d.file.replace(/\.zip$/i, "")) !== simple(`${f.id}${f.last_name}${f.first_name}`);
   }
 
-  function isLate(d: Delivery) {
+  /** Whole minutes past the end time when it was finished, or 0. */
+  function minutesLate(d: Delivery) {
     const f = finishedEntry(d);
-    return !!f && !!review && f.time.slice(0, 16) > review.end;
+    if (!f || !review) return 0;
+    return Math.max(0, Math.ceil((parseTime(f.time).getTime() - parseTime(review.end).getTime()) / 60000));
+  }
+
+  /** Everything worth a look, shown without opening the delivery. */
+  function alerts(d: Delivery): string[] {
+    const list: string[] = [];
+    if (d.error) list.push(format(t.reviewError, { error: d.error }));
+    if (d.rezipped) list.push(t.alertRezipped);
+    if (d.log === "missing") list.push(t.alertNoLog);
+    if (d.exam === "missing") list.push(t.alertNoExam);
+    list.push(...attempt(d).flatMap(warnings));
+    const late = minutesLate(d);
+    if (late) list.push(format(t.alertLate, { minutes: late }));
+    if (nameMismatch(d)) list.push(t.nameMismatch);
+    return list;
   }
 
   const count = (d: Delivery, kind: string) => attempt(d).filter((e) => e.kind === kind).length;
@@ -201,11 +218,10 @@
               ]
                 .filter(Boolean)
                 .join(", ")}
-              {#if isLate(d)}<span class="bad">({t.late})</span>{/if}
             </span>
-            {#if nameMismatch(d)}<span class="bad">{t.nameMismatch}</span>{/if}
-            {#if d.error}<span class="bad">{format(t.reviewError, { error: d.error })}</span>{/if}
+            {#each alerts(d) as alert}<span class="bad">{alert}</span>{/each}
           </summary>
+          {#if !d.entries.length}<p class="empty">{t.noEvents}</p>{/if}
           <ol class="events" aria-label={t.events}>
             {#each d.entries as e (e.n)}
               <li class:earlier={!attempt(d).includes(e)}>
@@ -354,6 +370,11 @@
 
   .bad {
     color: var(--error);
+  }
+
+  .empty {
+    margin: 8px 0 0;
+    color: var(--text-muted);
   }
 
   .events {

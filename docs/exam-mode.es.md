@@ -135,9 +135,12 @@ En cbit: **Preferencias → Exámenes → Revisar entregas…** Elige tu `.cbite
 - El código de entrega, la hora de inicio y fin, cuántos programas se cerraron y cuántas veces
   compiló. Al desplegarlo aparece el registro completo, con el código de cada compilación.
 
-También avisa si el nombre del zip no coincide con los datos que se escribieron al terminar, o si
-entregó después de hora. Las líneas de un alumno anterior en la misma computadora aparecen
-atenuadas.
+Debajo, en rojo y sin desplegar nada, van los avisos: archivos cambiados mientras cbit estaba
+cerrado, un inicio fuera de horario, un examen que ya se había terminado en esa computadora (el
+alumno volvió a empezar y entregó de nuevo), cuántos minutos después de la hora de fin terminó, un
+zip que se descomprimió y se volvió a armar, y un nombre de zip que no coincide con los datos que se
+escribieron al terminar. Si diste tiempo extra, los minutos de más te dicen quién entró en él. Las
+líneas de un alumno anterior en la misma computadora aparecen atenuadas.
 
 ### Finales que se defienden en la misma computadora
 
