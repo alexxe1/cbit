@@ -43,6 +43,7 @@ pub fn run() {
             if let Ok(dir) = app.path().resource_dir() {
                 toolchain::use_bundled(&dir);
             }
+            exam::init(app.handle());
             Ok(())
         })
         .plugin(tauri_plugin_store::Builder::new().build())

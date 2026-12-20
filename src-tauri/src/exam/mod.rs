@@ -343,10 +343,31 @@ pub fn exam_build(state: State<ExamState>, ok: bool) {
 pub fn exam_suspend(app: AppHandle, state: State<ExamState>) {
     if let Some(session) = state.0.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         session.log.write(Event::Suspended { files: delivery::source_texts(&session.exam.project_dir) });
-        let mut progress = read_progress(&app, &session.exam);
-        progress.files = delivery::file_hashes(&session.exam.project_dir);
-        write_progress(&app, &session.exam, &progress);
+        remember_files(&app, &session.exam);
     }
+}
+
+/// cbit changed a file of the exam: its new hash is the one to compare with on the next start.
+/// Without this, if cbit is killed instead of closed, its own edits would look made from outside.
+pub fn files_changed() {
+    let Some(app) = APP.get() else { return };
+    let state = app.state::<ExamState>();
+    if let Some(session) = state.0.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        remember_files(app, &session.exam);
+    }
+}
+
+/// Set once at startup, so file commands can reach the exam state without an AppHandle of their own.
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+pub fn init(app: &AppHandle) {
+    let _ = APP.set(app.clone());
+}
+
+fn remember_files(app: &AppHandle, exam: &Exam) {
+    let mut progress = read_progress(app, exam);
+    progress.files = delivery::file_hashes(&exam.project_dir);
+    write_progress(app, exam, &progress);
 }
 
 fn end_session(state: &ExamState) -> Option<Session> {

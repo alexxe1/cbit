@@ -87,7 +87,16 @@ pub fn write_text_file(
     crate::exam::check_path(std::path::Path::new(&path))?;
     let (bytes, used) = encode(&contents, &encoding, crlf);
     fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    crate::exam::files_changed();
     Ok(used.into())
+}
+
+/// Exam mode keeps the hashes of the project's files up to date after each change cbit makes.
+fn noted<T>(result: Result<T, String>) -> Result<T, String> {
+    if result.is_ok() {
+        crate::exam::files_changed();
+    }
+    result
 }
 
 fn already_exists_or(e: std::io::Error) -> String {
@@ -145,8 +154,7 @@ pub fn create_text_file(path: String) -> Result<(), String> {
         .create_new(true)
         .open(path)
         .map_err(already_exists_or)?;
-    file.write_all(initial_contents(path).as_bytes())
-        .map_err(|e| e.to_string())
+    noted(file.write_all(initial_contents(path).as_bytes()).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
@@ -173,7 +181,7 @@ pub fn move_path(path: String, into_dir: String) -> Result<String, String> {
     crate::exam::check_path(std::path::Path::new(&into_dir))?;
     let from = Path::new(&path);
     let name = from.file_name().ok_or("invalid-path")?;
-    move_to(from, &Path::new(&into_dir).join(name))
+    noted(move_to(from, &Path::new(&into_dir).join(name)))
 }
 
 #[tauri::command]
@@ -183,7 +191,7 @@ pub fn rename_path(path: String, new_name: String) -> Result<String, String> {
         return Err("invalid-name".into());
     }
     let from = Path::new(&path);
-    move_to(from, &from.with_file_name(new_name.trim()))
+    noted(move_to(from, &from.with_file_name(new_name.trim())))
 }
 
 fn copy_recursive(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -230,6 +238,7 @@ pub fn copy_path(path: String, into_dir: String) -> Result<String, String> {
         to = free_copy_name(dir, name);
     }
     copy_recursive(from, &to).map_err(|e| e.to_string())?;
+    crate::exam::files_changed();
     Ok(to.to_string_lossy().into_owned())
 }
 
@@ -243,14 +252,18 @@ pub fn existing_files(paths: Vec<String>) -> Vec<String> {
 #[tauri::command]
 pub fn delete_to_trash(path: String) -> Result<(), String> {
     crate::exam::check_path(std::path::Path::new(&path))?;
+    noted(trash_path(&path))
+}
+
+fn trash_path(path: &str) -> Result<(), String> {
     // In Flatpak the trash crate would use the app's private data folder, so nobody would find
     // the file again. GLib goes through the trash portal instead.
     #[cfg(target_os = "linux")]
     if crate::is_flatpak() {
         use gio::prelude::FileExt;
-        return gio::File::for_path(&path).trash(gio::Cancellable::NONE).map_err(|e| e.to_string());
+        return gio::File::for_path(path).trash(gio::Cancellable::NONE).map_err(|e| e.to_string());
     }
-    trash::delete(&path).map_err(|e| e.to_string())
+    trash::delete(path).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
