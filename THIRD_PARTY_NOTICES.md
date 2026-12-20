@@ -32,3 +32,11 @@ Pavol Rusnak, Aaron Voisine and Sean Bowe.
 
 - Source: https://github.com/bitcoin/bips/tree/master/bip-0039
 - License: MIT License.
+
+## PDF.js (inside cbit)
+
+Shows PDF files in a tab. Copyright Mozilla Foundation and contributors. The text layer styles in
+`src/lib/viewer/viewer.css` come from its `pdf_viewer.css`.
+
+- Source: https://github.com/mozilla/pdf.js
+- License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).

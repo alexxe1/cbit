@@ -5,6 +5,7 @@
   import { project } from "$lib/project/project.svelte";
   import { newDialog } from "$lib/project/newDialog.svelte";
   import CodeEditor from "./CodeEditor.svelte";
+  import FileViewer from "./viewer/FileViewer.svelte";
   import ErrorPopup from "./ErrorPopup.svelte";
   import RecentProjects from "./RecentProjects.svelte";
   import { settings } from "$lib/settings/settings.svelte";
@@ -91,9 +92,12 @@
 
   <div class="sheet">
     <!-- Always mounted so the EditorView survives when every tab is closed. -->
-    <div class="editor" class:hidden={workspace.activeId === null}>
+    <div class="editor" class:hidden={workspace.activeId === null || !!workspace.active?.viewer}>
       <CodeEditor />
     </div>
+    {#each workspace.documents.filter((d) => d.viewer) as doc (doc.id)}
+      <FileViewer {doc} active={doc.id === workspace.activeId} />
+    {/each}
     <ErrorPopup />
 
     {#if workspace.activeId === null}

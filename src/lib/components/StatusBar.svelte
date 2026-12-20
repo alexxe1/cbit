@@ -51,7 +51,7 @@
     {/if}
   </div>
   <div class="group">
-    {#if workspace.activeId !== null}
+    {#if workspace.activeId !== null && !workspace.active?.viewer}
       <span>{format(i18n.t.status.position, { line: cursor.line, column: cursor.column })}</span>
       {#if language}<span>{language}</span>{/if}
       <span>{ENCODING_NAMES[workspace.active?.encoding ?? "utf-8"] ?? workspace.active?.encoding}</span>

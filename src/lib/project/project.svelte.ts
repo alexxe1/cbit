@@ -72,6 +72,7 @@ class ProjectState {
     const imports = { name: t.importable, extensions: ["zip", "cbp"] };
     const sources = { name: t.cFiles, extensions: ["c", "h", "cpp", "hpp", "cc"] };
     const exams = { name: t.examFiles, extensions: ["cbitexam", "cbitgrade"] };
+    const documents = { name: t.documents, extensions: ["pdf", "md", "markdown", "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"] };
     const filters = projectsOnly
       ? [
           { name: t.allProjects, extensions: ["cbit", ...imports.extensions, ...exams.extensions] },
@@ -82,12 +83,14 @@ class ProjectState {
       : [
           {
             name: t.projectsAndFiles,
-            extensions: ["cbit", ...imports.extensions, ...sources.extensions, ...exams.extensions],
+            extensions: ["cbit", ...imports.extensions, ...sources.extensions, ...exams.extensions, ...documents.extensions],
           },
           projects,
           imports,
           sources,
+          documents,
           exams,
+          { name: t.allFiles, extensions: ["*"] },
         ];
 
     const paths = await pickFiles({ multiple: !projectsOnly, filters });

@@ -47,7 +47,8 @@ flowchart TD
 ## 1. Preparar el examen
 
 1. Arma el proyecto con el que empiezan los alumnos (un proyecto de cbit común, con su `.cbit`).
-   Si hay consigna o material, ponlo como `.txt` o `.md` dentro del proyecto.
+   Si hay consigna o material, ponlo dentro del proyecto (por ejemplo en una carpeta `material/`):
+   cbit abre en una pestaña los PDF, los Markdown (`.md`) y las imágenes, sin salir del examen.
 2. En cbit: **Preferencias → Exámenes → Preparar examen…**
 3. Elige la carpeta del proyecto y completa título, horario, el nombre del campo de identificación
    (por ejemplo "DNI" o "Legajo"), cómo se entrega y si se muestra el código de entrega. El
@@ -178,4 +179,3 @@ código de entrega.
 - Leer archivos fuera de la carpeta desde el programa del alumno (`fopen`) no se puede impedir ni
   registrar sin permisos de administrador. Las copias del código en cada compilación quedan en el
   registro aunque después lo borre.
-- Todavía no hay visor de PDF: el material va como texto dentro del proyecto.

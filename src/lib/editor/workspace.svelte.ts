@@ -17,6 +17,8 @@ import { languageServer } from "./languageServer.svelte";
 /** "utf-8", "utf-8-bom" or "windows-1252"; files are saved back with the encoding they had. */
 export type Encoding = string;
 
+export type ViewerKind = "pdf" | "markdown" | "image";
+
 export type OpenDocument = {
   id: number;
   path: string | null; // null until an untitled file is saved
@@ -24,7 +26,18 @@ export type OpenDocument = {
   dirty: boolean;
   encoding: Encoding;
   crlf: boolean;
+  /** Shown by a viewer instead of the code editor. */
+  viewer?: ViewerKind;
 };
+
+/** Files that open in a viewer; a Markdown file can still be edited as text. */
+export function viewerKind(path: string): ViewerKind | null {
+  const extension = path.split(".").pop()?.toLowerCase() ?? "";
+  if (extension === "pdf") return "pdf";
+  if (extension === "md" || extension === "markdown") return "markdown";
+  if (["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].includes(extension)) return "image";
+  return null;
+}
 
 type TextFile = { contents: string; encoding: Encoding; crlf: boolean };
 
@@ -72,6 +85,8 @@ class Workspace {
   active = $derived(this.documents.find((d) => d.id === this.activeId));
   /** Goes up on every edit, so other parts of the app can react to typing. */
   revision = $state(0);
+  /** The last file saved, so a viewer of it can show the new version. */
+  lastSave = $state.raw<{ path: string; at: number } | null>(null);
 
   private sessions = new Map<number, Session>();
   /** The path clangd knows each document by: its own, or a made-up one until it's saved. */
@@ -95,7 +110,13 @@ class Workspace {
 
   /** Reformats the active file with clangd. Returns false when clangd can't (no clangd, not C). */
   format(): boolean {
-    return this.view ? formatDocument(this.view) : false;
+    const view = this.editing;
+    return view ? formatDocument(view) : false;
+  }
+
+  /** The editor, unless the active tab is a viewer (the editor then holds a hidden tab). */
+  private get editing(): EditorView | null {
+    return this.active && !this.active.viewer ? this.view : null;
   }
 
   attach(view: EditorView) {
@@ -116,7 +137,19 @@ class Workspace {
    * Opens a file, or switches to it if it's already open. Returns false if it couldn't be read.
    * `focus: false` leaves the keyboard focus where it is (e.g. on the project tree).
    */
-  async openPath(path: string, { focus = true } = {}): Promise<boolean> {
+  async openPath(path: string, { focus = true, asText = false } = {}): Promise<boolean> {
+    const viewer = asText ? null : viewerKind(path);
+    if (viewer) {
+      const open = this.documents.find((d) => d.viewer && d.path && samePath(d.path, path));
+      if (open) {
+        this.activate(open.id, { focus });
+        return true;
+      }
+      const id = this.nextId++;
+      this.documents.push({ id, path, name: fileName(path), dirty: false, encoding: "", crlf: false, viewer });
+      this.activate(id, { focus });
+      return true;
+    }
     const alreadyOpen = this.findByPath(path);
     if (alreadyOpen) {
       this.activate(alreadyOpen.id, { focus });
@@ -182,14 +215,16 @@ class Workspace {
   }
 
   toggleBreakpointAtCursor() {
-    if (this.view && this.activeId !== null) toggleBreakpointAt(this.view, this.view.state.selection.main.head);
+    const view = this.editing;
+    if (view) toggleBreakpointAt(view, view.state.selection.main.head);
   }
 
   /** The line under the cursor in the active file. */
   cursorLocation(): { path: string; line: number } | null {
     const doc = this.active;
-    if (!doc?.path || !this.view) return null;
-    return { path: doc.path, line: this.view.state.doc.lineAt(this.view.state.selection.main.head).number };
+    const view = this.editing;
+    if (!doc?.path || !view) return null;
+    return { path: doc.path, line: view.state.doc.lineAt(view.state.selection.main.head).number };
   }
 
   /**
@@ -244,6 +279,7 @@ class Workspace {
 
   /** clangd knows files by path: after a save or a move, the file rejoins under its new one. */
   private connectLanguageServer(doc: OpenDocument) {
+    if (doc.viewer) return;
     const previous = this.languagePaths.get(doc.id);
     const path = this.languagePathFor(doc.path, doc.name);
     if (previous && (!path || !samePath(previous, path))) languageServer.release(previous);
@@ -264,7 +300,7 @@ class Workspace {
   }
 
   private applyToDocument(id: number, update: TransactionSpec) {
-    if (id === this.activeId && this.view) {
+    if (id === this.activeId && this.view && this.sessions.has(id)) {
       this.view.dispatch(update);
     } else {
       const session = this.sessions.get(id);
@@ -276,13 +312,14 @@ class Workspace {
   async save(id = this.activeId): Promise<boolean> {
     const doc = id === null ? undefined : this.find(id);
     if (!doc) return false;
+    if (doc.viewer) return true;
     if (doc.path === null) return this.saveAs(doc.id);
     return this.write(doc, doc.path);
   }
 
   async saveAs(id = this.activeId): Promise<boolean> {
     const doc = id === null ? undefined : this.find(id);
-    if (!doc) return false;
+    if (!doc || doc.viewer) return false;
 
     const defaultPath = doc.path ?? this.suggestSavePath(doc.name) ?? doc.name;
     const path = await pickSavePath(defaultPath, fileFilters());
@@ -373,6 +410,11 @@ class Workspace {
   }
 
   activate(id: number, { focus = true } = {}) {
+    if (this.find(id)?.viewer) {
+      this.storeActiveState();
+      this.activeId = id;
+      return;
+    }
     const session = this.sessions.get(id);
     if (!session || !this.view) return;
 
@@ -401,11 +443,11 @@ class Workspace {
   }
 
   undo() {
-    if (this.view) undo(this.view);
+    if (this.editing) undo(this.editing);
   }
 
   redo() {
-    if (this.view) redo(this.view);
+    if (this.editing) redo(this.editing);
   }
 
   private add(
@@ -447,6 +489,7 @@ class Workspace {
     doc.path = path;
     doc.name = fileName(path);
     doc.dirty = false;
+    this.lastSave = { path, at: Date.now() };
     if (previous === null || !samePath(previous, path)) this.connectLanguageServer(doc);
     if (/\.cbit$/i.test(path)) languageServer.projectFileSaved(path);
     return true;
@@ -454,7 +497,7 @@ class Workspace {
 
   /** The view holds the live state of the active document; sessions hold the rest. */
   private currentState(id: number): EditorState | undefined {
-    if (id === this.activeId && this.view) return this.view.state;
+    if (id === this.activeId && this.view && this.sessions.has(id)) return this.view.state;
     return this.sessions.get(id)?.state;
   }
 
@@ -488,6 +531,7 @@ class Workspace {
   /** Also finds an unsaved document by the made-up path clangd knows it by. */
   private findByPath(path: string): OpenDocument | undefined {
     return this.documents.find((d) => {
+      if (d.viewer) return false;
       const own = d.path ?? this.languagePaths.get(d.id);
       return own !== undefined && samePath(own, path);
     });

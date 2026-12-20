@@ -57,6 +57,7 @@ pub fn run() {
             debugger::debug_send,
             debugger::debug_stop,
             files::read_text_file,
+            files::read_binary_file,
             files::write_text_file,
             files::create_text_file,
             files::create_directory,

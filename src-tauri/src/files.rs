@@ -63,6 +63,19 @@ pub fn read_text_file(path: String) -> Result<TextFile, String> {
     fs::read(&path).map(decode).map_err(|e| e.to_string())
 }
 
+/// PDFs and images can be large; past this they open outside cbit.
+const MAX_VIEWED_FILE: u64 = 200 * 1024 * 1024;
+
+/// The raw bytes of a PDF or an image, for the viewer.
+#[tauri::command]
+pub async fn read_binary_file(path: String) -> Result<tauri::ipc::Response, String> {
+    crate::exam::check_path(std::path::Path::new(&path))?;
+    if fs::metadata(&path).map_err(|e| e.to_string())?.len() > MAX_VIEWED_FILE {
+        return Err("file-too-large".into());
+    }
+    fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
 /// Returns the encoding the file was saved with.
 #[tauri::command]
 pub fn write_text_file(
