@@ -32,7 +32,8 @@
   import { format } from "$lib/i18n/i18n.svelte";
   import { debug } from "$lib/debug/debugger.svelte";
   import { presentation } from "$lib/presentation.svelte";
-  import { clock, exam } from "$lib/exam/exam.svelte";
+  import { exam } from "$lib/exam/exam.svelte";
+  import ExamTimer from "./ExamTimer.svelte";
 
   type IconButton = {
     icon: Component;
@@ -208,18 +209,13 @@
 
   <div class="spacer"></div>
   {#if exam.active && exam.info}
-    <span class="exam-end">{format(i18n.t.exam.endsAt, { time: clock(exam.info.end) })}</span>
+    <ExamTimer start={exam.info.start} end={exam.info.end} />
     <button class="exam-finish" onclick={() => (exam.finishing = true)}>{i18n.t.exam.finish}</button>
   {/if}
   {@render iconGroup(zoomButtons)}
 </header>
 
 <style>
-  .exam-end {
-    color: var(--text-muted);
-    white-space: nowrap;
-  }
-
   .exam-finish {
     height: 30px;
     white-space: nowrap;

@@ -7,6 +7,7 @@
   import { pickFolder } from "$lib/fileDialogs";
   import { project } from "$lib/project/project.svelte";
   import DatePicker from "./DatePicker.svelte";
+  import TimeInput from "./TimeInput.svelte";
 
   let dialog: HTMLDialogElement;
   const t = $derived(i18n.t.examTools);
@@ -17,9 +18,9 @@
   let title = $state("");
   /** "2027-04-20" */
   let day = $state("");
-  /** As typed: "19:00", "19" or "1900". */
-  let startTime = $state("");
-  let endTime = $state("");
+  /** "19:00" */
+  let start = $state("19:00");
+  let end = $state("21:00");
   let idLabel = $state("");
   let deliveryNote = $state("");
   let showCode = $state(true);
@@ -40,21 +41,6 @@
   const dayText = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
   const timeText = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`;
 
-  /** "19", "1900", "9:30" -> "19:00", "19:00", "09:30"; null if it isn't a time. */
-  function readTime(text: string): string | null {
-    const digits = text.replace(/\D/g, "");
-    const parts = text.includes(":") ? text.split(":").map((p) => p.replace(/\D/g, "")) : null;
-    const [h, m] = parts
-      ? [Number(parts[0]), Number(parts[1] || 0)]
-      : digits.length <= 2
-        ? [Number(digits), 0]
-        : [Number(digits.slice(0, -2)), Number(digits.slice(-2))];
-    if (!digits || h > 23 || m > 59) return null;
-    return `${two(h)}:${two(m)}`;
-  }
-
-  const start = $derived(readTime(startTime));
-  const end = $derived(readTime(endTime));
   /** An exam past midnight ends the next day. */
   const nextDay = $derived(!!start && !!end && end <= start);
 
@@ -70,8 +56,8 @@
     from.setSeconds(0, 0);
     from.setMinutes(from.getMinutes() < 30 ? 30 : 60);
     day = dayText(from);
-    startTime = timeText(from);
-    endTime = timeText(new Date(from.getTime() + 2 * 60 * 60 * 1000));
+    start = timeText(from);
+    end = timeText(new Date(from.getTime() + 2 * 60 * 60 * 1000));
   }
 
   $effect(() => {
@@ -92,7 +78,7 @@
 
   async function create(event: SubmitEvent) {
     event.preventDefault();
-    if (!projectDir || !title.trim() || !start || !end) {
+    if (!projectDir || !title.trim()) {
       error = examErrorText("exam-details");
       return;
     }
@@ -122,20 +108,18 @@
   {#if created}
     <h2 id="exam-prepare-title">{t.passphraseTitle}</h2>
     <p class="label">{t.savedAt}</p>
-    <div class="row">
-      <p class="mono path">{created.path}</p>
-      <button class="secondary" onclick={() => created && revealItemInDir(created.path)}>{t.reveal}</button>
-    </div>
-    <div class="row label-row">
-      <p class="label">{t.passphrase}</p>
+    <p class="mono path">{created.path}</p>
+    <p class="label">{t.passphrase}</p>
+    <div class="row passphrase-row">
+      <p class="passphrase">{created.passphrase}</p>
       <button class="secondary" onclick={copyPassphrase}>{copied ? i18n.t.panel.copied : i18n.t.panel.copy}</button>
     </div>
-    <p class="passphrase">{created.passphrase}</p>
     <p class="note warning">{t.passphraseKeep}</p>
     <p class="note">{t.passphraseWhen}</p>
     <p class="muted">{t.nextSteps}</p>
     <p class="note danger">{t.tryOnCopy}</p>
     <div class="actions">
+      <button class="secondary" onclick={() => created && revealItemInDir(created.path)}>{t.reveal}</button>
       <button class="primary" onclick={() => examTools.close()}>{t.done}</button>
     </div>
   {:else}
@@ -156,28 +140,8 @@
       <label class="field">{t.title}<input bind:value={title} placeholder={t.titlePlaceholder} /></label>
       <DatePicker bind:value={day} label={t.day} />
       <div class="pair">
-        <label class="field">
-          {t.start}
-          <input
-            bind:value={startTime}
-            onblur={() => (startTime = start ?? startTime)}
-            class:invalid={startTime && !start}
-            inputmode="numeric"
-            placeholder="19:00"
-            autocomplete="off"
-          />
-        </label>
-        <label class="field">
-          {t.end}
-          <input
-            bind:value={endTime}
-            onblur={() => (endTime = end ?? endTime)}
-            class:invalid={endTime && !end}
-            inputmode="numeric"
-            placeholder="21:00"
-            autocomplete="off"
-          />
-        </label>
+        <TimeInput bind:value={start} label={t.start} />
+        <TimeInput bind:value={end} label={t.end} />
       </div>
       {#if nextDay}<p class="ends">{t.endsNextDay}</p>{/if}
       <label class="field">{t.idLabel}<input bind:value={idLabel} /></label>
@@ -204,7 +168,7 @@
 
 <style>
   dialog {
-    width: min(480px, calc(100vw - 32px));
+    width: min(520px, calc(100vw - 32px));
     padding: 20px 22px;
     color: var(--text);
     background: var(--surface);
@@ -250,10 +214,6 @@
     color: var(--text);
   }
 
-  input.invalid {
-    border-color: var(--error);
-  }
-
   .ends {
     margin: -4px 0 12px;
     color: var(--text-muted);
@@ -283,8 +243,9 @@
 
   .pair {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 32px;
   }
 
   input,
@@ -324,17 +285,14 @@
     font-family: var(--font);
   }
 
-  .label-row {
+  .passphrase-row {
+    flex-wrap: wrap;
     justify-content: space-between;
-    margin-bottom: 4px;
-  }
-
-  .label-row .label {
-    margin: 0;
+    margin-bottom: 14px;
   }
 
   .passphrase {
-    margin: 0 0 14px;
+    margin: 0;
     font-size: 18px;
     white-space: nowrap;
     color: var(--yellow);
