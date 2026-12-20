@@ -1,11 +1,8 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { format, i18n } from "$lib/i18n/i18n.svelte";
   import { examTools } from "$lib/exam/examTools.svelte";
   import { examErrorText } from "$lib/exam/errors";
   import { grading } from "$lib/exam/grading.svelte";
-  import type { Review } from "$lib/exam/review";
-  import DeliveryReport from "./DeliveryReport.svelte";
   import { pickFiles, pickFolder } from "$lib/fileDialogs";
 
   let dialog: HTMLDialogElement;
@@ -15,9 +12,9 @@
   let original = $state("");
   let paths = $state<string[]>([]);
   let passphrase = $state("");
+  let folder = $state("");
   let checking = $state(false);
   let error = $state<string | null>(null);
-  let review = $state.raw<Review | null>(null);
 
   $effect(() => {
     if (open && !dialog.open) dialog.showModal();
@@ -25,6 +22,7 @@
   });
 
   const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+  const parent = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
 
   async function chooseExam() {
     const [path] = await pickFiles({ filters: [{ name: t.examFiles, extensions: ["cbitexam"] }] });
@@ -36,93 +34,72 @@
     if (chosen.length) paths = chosen;
   }
 
+  async function chooseZipFolder() {
+    const chosen = await pickFolder();
+    if (chosen) paths = [chosen];
+  }
+
   async function chooseFolder() {
-    const folder = await pickFolder();
-    if (folder) paths = [folder];
+    const chosen = await pickFolder(paths[0] ? parent(paths[0]) : undefined, { title: t.gradingFolderTitle });
+    if (chosen) folder = chosen;
   }
 
-  /** Unpacks every delivery into a folder and goes through them beside the code. */
-  async function startGrading() {
-    const near = paths[0]?.replace(/[\\/][^\\/]*$/, "");
-    const folder = await pickFolder(near, { title: t.gradingFolderTitle });
-    if (!folder) return;
-    checking = true;
-    error = null;
-    const result = await grading.create(original, paths, passphrase, folder);
-    checking = false;
-    if (result) error = examErrorText(result);
-    else {
-      review = null;
-      examTools.close();
-    }
-  }
-
-  async function check(event: SubmitEvent) {
+  /** Unpacks every delivery into the folder and goes through them beside the code. */
+  async function start(event: SubmitEvent) {
     event.preventDefault();
-    if (!original || !paths.length || !passphrase.trim()) {
+    if (!original || !paths.length || !passphrase.trim() || !folder) {
       error = examErrorText("exam-details");
       return;
     }
     checking = true;
     error = null;
-    try {
-      review = await invoke<Review>("exam_review", { original, paths, passphrase });
-    } catch (reason) {
-      error = examErrorText(reason);
-    }
+    const result = await grading.create(original, paths, passphrase, folder);
     checking = false;
+    if (result) error = examErrorText(result);
+    else examTools.close();
   }
-
 </script>
 
-<dialog bind:this={dialog} class:wide={review} aria-labelledby="exam-review-title" onclose={() => examTools.close()}>
-  <h2 id="exam-review-title">{review ? review.title : t.reviewTitle}</h2>
+<dialog bind:this={dialog} aria-labelledby="exam-review-title" onclose={() => examTools.close()}>
+  <h2 id="exam-review-title">{t.reviewTitle}</h2>
 
-  {#if !review}
-    <form onsubmit={check}>
-      <div class="field">
-        <span class="label">{t.original}</span>
-        <div class="row">
-          <button type="button" class="secondary" onclick={chooseExam}>{t.chooseExam}</button>
-          {#if original}<span class="mono path">{baseName(original)}</span>{/if}
-        </div>
+  <form onsubmit={start}>
+    <div class="field">
+      <span class="label">{t.original}</span>
+      <div class="row">
+        <button type="button" class="secondary" onclick={chooseExam}>{t.chooseExam}</button>
+        {#if original}<span class="mono path">{baseName(original)}</span>{/if}
       </div>
-      <div class="field">
-        <span class="label">{t.deliveries}</span>
-        <div class="row">
-          <button type="button" class="secondary" onclick={chooseZips}>{t.chooseZips}</button>
-          <button type="button" class="secondary" onclick={chooseFolder}>{t.chooseZipFolder}</button>
-          {#if paths.length}
-            <span class="mono path">
-              {paths.length === 1 ? baseName(paths[0]) : format(t.deliveriesCount, { count: paths.length })}
-            </span>
-          {/if}
-        </div>
+    </div>
+    <div class="field">
+      <span class="label">{t.deliveries}</span>
+      <div class="row">
+        <button type="button" class="secondary" onclick={chooseZips}>{t.chooseZips}</button>
+        <button type="button" class="secondary" onclick={chooseZipFolder}>{t.chooseZipFolder}</button>
+        {#if paths.length}
+          <span class="mono path">
+            {paths.length === 1 ? baseName(paths[0]) : format(t.deliveriesCount, { count: paths.length })}
+          </span>
+        {/if}
       </div>
-      <label class="field">
-        {t.passphraseInput}
-        <input bind:value={passphrase} class="mono" autocomplete="off" spellcheck="false" placeholder={t.passphrasePlaceholder} />
-      </label>
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <div class="actions">
-        <button type="button" class="secondary" onclick={() => examTools.close()}>{i18n.t.dialogs.cancel}</button>
-        <button type="submit" class="primary" disabled={checking}>{checking ? t.checking : t.check}</button>
+    </div>
+    <label class="field">
+      {t.passphraseInput}
+      <input bind:value={passphrase} class="mono" autocomplete="off" spellcheck="false" placeholder={t.passphrasePlaceholder} />
+    </label>
+    <div class="field">
+      <span class="label">{t.gradingFolderTitle}</span>
+      <div class="row">
+        <button type="button" class="secondary" onclick={chooseFolder}>{t.chooseFolder}</button>
+        {#if folder}<span class="mono path">{folder}</span>{/if}
       </div>
-    </form>
-  {:else}
-    <div class="list">
-      {#each review.deliveries as d (d.file)}
-        <div class="item"><DeliveryReport {d} end={review.end} /></div>
-      {/each}
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
-      <button class="secondary" onclick={() => (review = null)}>{t.reviewOther}</button>
-      <span class="grow"></span>
-      <button class="secondary" disabled={checking} onclick={startGrading}>{t.startGrading}</button>
-      <button class="primary" onclick={() => examTools.close()}>{t.done}</button>
+      <button type="button" class="secondary" onclick={() => examTools.close()}>{i18n.t.dialogs.cancel}</button>
+      <button type="submit" class="primary" disabled={checking}>{checking ? t.checking : t.check}</button>
     </div>
-  {/if}
+  </form>
 </dialog>
 
 <style>
@@ -135,10 +112,6 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sheet);
     user-select: text;
-  }
-
-  dialog.wide {
-    width: min(760px, calc(100vw - 32px));
   }
 
   dialog[open] {
@@ -202,20 +175,6 @@
 
   .mono {
     font-family: var(--font-mono);
-  }
-
-  .list {
-    overflow-y: auto;
-    min-height: 0;
-  }
-
-  .item {
-    padding: 10px 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .grow {
-    flex: 1;
   }
 
   .error {

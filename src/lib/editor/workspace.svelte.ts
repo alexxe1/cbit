@@ -13,6 +13,7 @@ import { createExtensions, languageServerSlot } from "./extensions";
 import { setDiagnostics, type Diagnostic } from "./diagnostics";
 import { breakpointLines, setDebugLine, toggleBreakpointAt } from "./breakpoints";
 import { languageServer } from "./languageServer.svelte";
+import { settings } from "$lib/settings/settings.svelte";
 
 /** "utf-8", "utf-8-bom" or "windows-1252"; files are saved back with the encoding they had. */
 export type Encoding = string;
@@ -138,7 +139,7 @@ class Workspace {
    * `focus: false` leaves the keyboard focus where it is (e.g. on the project tree).
    */
   async openPath(path: string, { focus = true, asText = false } = {}): Promise<boolean> {
-    const viewer = asText ? null : viewerKind(path);
+    const viewer = asText && !settings.examLocked ? null : viewerKind(path);
     if (viewer) {
       const open = this.documents.find((d) => d.viewer && d.path && samePath(d.path, path));
       if (open) {

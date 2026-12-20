@@ -93,8 +93,12 @@ class ProjectState {
           { name: t.allFiles, extensions: ["*"] },
         ];
 
-    const paths = await pickFiles({ multiple: !projectsOnly, filters });
+    await this.openPaths(await pickFiles({ multiple: !projectsOnly, filters }));
+  }
 
+  /** Paths picked in Open, dropped on the window or given when cbit starts (double click). */
+  async openPaths(paths: string[]) {
+    if (settings.examLocked || paths.length === 0) return;
     const gradingFile = paths.find((p) => /\.cbitgrade$/i.test(p));
     if (gradingFile) {
       const { grading } = await import("$lib/exam/grading.svelte");

@@ -96,10 +96,13 @@
 <div class="markdown">
   <div class="bar">
     <span class="grow"></span>
-    <button class="text-button" onclick={() => workspace.openPath(path, { asText: true })}>
-      <Pencil size={13} />
-      {t.editMarkdown}
-    </button>
+    <!-- In an exam a Markdown file is material: read only. -->
+    {#if !settings.examLocked}
+      <button class="text-button" onclick={() => workspace.openPath(path, { asText: true })}>
+        <Pencil size={13} />
+        {t.editMarkdown}
+      </button>
+    {/if}
   </div>
   <!-- Focusable so the keyboard can scroll it (arrows, Page Down). -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { format, i18n } from "$lib/i18n/i18n.svelte";
-  import { clock, exam, examErrorText, parseTime } from "$lib/exam/exam.svelte";
+  import { clock, exam, examErrorText, isToday, longDate, parseTime, timeLeft } from "$lib/exam/exam.svelte";
 
   const t = $derived(i18n.t.exam);
   const info = $derived(exam.info);
@@ -19,7 +19,7 @@
   const resuming = $derived(!!info?.started && !info.finished);
   const waiting = $derived(now < start);
   const ended = $derived(now >= end && !resuming);
-  const minutesLeft = $derived(Math.ceil((start - now) / 60000));
+  const left = $derived(start - now);
   const nowText = $derived(new Date(now).toLocaleTimeString(i18n.code, { hour: "2-digit", minute: "2-digit" }));
 
   async function begin() {
@@ -47,7 +47,13 @@
       {#if info.subtitle}<p class="subtitle">{info.subtitle}</p>{/if}
 
       <dl class="facts">
-        <div><dt>{t.schedule}</dt><dd>{clock(info.start)} – {clock(info.end)}</dd></div>
+        <div>
+          <dt>{t.schedule}</dt>
+          <dd>
+            {#if !isToday(info.start)}{longDate(info.start)},{/if}
+            {clock(info.start)} – {clock(info.end)}
+          </dd>
+        </div>
         <div><dt>{t.now}</dt><dd>{nowText}</dd></div>
         <div><dt>{t.project}</dt><dd class="mono">{info.projectName}</dd></div>
       </dl>
@@ -66,9 +72,13 @@
         <p class="note info">{format(t.resumeNote, { time: clock(info.started) })}</p>
       {:else if waiting}
         <p class="note warning" aria-live="polite">
-          {minutesLeft > 1
-            ? format(t.waiting, { time: clock(info.start), minutes: minutesLeft })
-            : format(t.waitingSoon, { time: clock(info.start) })}
+          {#if !isToday(info.start)}
+            {format(t.waitingDay, { date: longDate(info.start), time: clock(info.start), left: timeLeft(left) })}
+          {:else if left > 60000}
+            {format(t.waiting, { time: clock(info.start), left: timeLeft(left) })}
+          {:else}
+            {format(t.waitingSoon, { time: clock(info.start) })}
+          {/if}
         </p>
       {:else if ended}
         <p class="note error">{format(t.ended, { time: clock(info.end) })}</p>

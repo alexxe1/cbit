@@ -39,8 +39,8 @@ flowchart TD
         E -->|Terminar examen| Z["DNI_Apellido_Nombre.zip<br/>en el Escritorio + código"]
     end
     subgraph Corrección
-        Z --> R["Preferencias → Exámenes → Revisar entregas<br/>.cbitexam original + zips + frase"]
-        R --> V["✔/✘ por alumno y registro descifrado"]
+        Z --> R["Preferencias → Exámenes → Corregir entregas<br/>.cbitexam original + zips + frase + carpeta"]
+        R --> V["Panel de corrección: ✔/✘ y registro de cada alumno,<br/>su proyecto abierto, nota y comentario"]
     end
 ```
 
@@ -74,8 +74,21 @@ pero la clave pública (`public_key`) siempre la genera cbit.
 | Solo anotarlos (`simulate`) | No cierra nada: anota lo que habría cerrado. Sirve para probar un laboratorio nuevo. |
 | No hacer nada (`off`) | Ni cierra ni anota. |
 
-Nunca se cierran Windows, el antivirus, las herramientas de accesibilidad ni lo que arranca cbit
-(compilador, depurador, la consola del programa del alumno).
+Lo que se cierra son **ventanas**: los programas en segundo plano sin ventana (servicios, el motor
+del antivirus) no se tocan. Nunca se cierran:
+
+- Windows: el escritorio, la barra de tareas, el menú Inicio, la búsqueda, el teclado en pantalla
+  y los avisos del sistema.
+- Las herramientas de accesibilidad: Narrador, Lupa y teclado en pantalla.
+- Los avisos y paneles del antivirus, si está instalado en Archivos de programa: Windows Defender,
+  HP Wolf / Sure Click, Avast, AVG, Bitdefender, ESET, Kaspersky, Malwarebytes, McAfee, Norton,
+  Symantec, Sophos, Trend Micro, Panda, CrowdStrike y SentinelOne.
+- Lo que arranca cbit: el compilador, el depurador y la consola del programa del alumno.
+
+Si el laboratorio usa otro programa que no debe cerrarse, conviene probar antes con "Solo
+anotarlos" y revisar una entrega de prueba: lo que aparece como "Se habría cerrado" es lo que se
+cerraría. Un programa abierto como administrador no se puede cerrar desde cbit; queda anotado como
+"No se pudo cerrar" y se ve al revisar.
 
 ## 2. Copiar a las computadoras
 
@@ -127,10 +140,12 @@ alumno se lleva el zip y lo entrega más tarde: anótalo en la planilla y al rev
 zip cambió. Si el zip se sube a un campus que guarda la hora y no deja reemplazarlo, el código
 sobra. Para ocultarlo: `show_code = false`.
 
-## 4. Revisar las entregas
+## 4. Corregir las entregas
 
-En cbit: **Preferencias → Exámenes → Revisar entregas…** Elige tu `.cbitexam` original, los zips
-(o la carpeta donde están) y escribe la frase. Para cada alumno vas a ver:
+En cbit: **Preferencias → Exámenes → Corregir entregas…** Elige tu `.cbitexam` original (no hace
+falta tener la carpeta del proyecto al lado), los zips (o la carpeta donde están), escribe la frase
+y elige una carpeta donde descomprimirlas. cbit entra directo al modo corrección (más abajo). Para
+cada alumno vas a ver:
 
 - **Archivo del examen**: el `.cbitexam` de la entrega es igual al tuyo.
 - **Registro**: no falta ni se cambió ninguna línea.
@@ -145,10 +160,9 @@ zip que se descomprimió y se volvió a armar, y un nombre de zip que no coincid
 escribieron al terminar. Si diste tiempo extra, los minutos de más te dicen quién entró en él. Las
 líneas de un alumno anterior en la misma computadora aparecen atenuadas.
 
-### Corregir en cbit
+### El modo corrección
 
-Desde los resultados, **Corregir en cbit…** pide una carpeta y descomprime ahí cada entrega, cada
-una en su carpeta. A la derecha aparece el panel de corrección: la lista de alumnos (con ✘ si algo
+Cada entrega se descomprime en su propia carpeta. A la derecha aparece el panel de corrección: la lista de alumnos (con ✘ si algo
 falló o conviene mirarlo), y para el elegido su proyecto abierto en cbit para leerlo, compilarlo y
 ejecutarlo, su informe, la nota, un comentario y la casilla **Corregido**. Si un archivo cambió
 mientras cbit estaba cerrado, **Ver los cambios** muestra las líneas agregadas y quitadas. Una

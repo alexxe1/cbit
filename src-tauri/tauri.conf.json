@@ -52,6 +52,13 @@
     },
     "fileAssociations": [
       {
+        "ext": ["cbit"],
+        "name": "cbit project",
+        "description": "cbit project",
+        "role": "Editor",
+        "mimeType": "application/x-cbit-project"
+      },
+      {
         "ext": ["cbitexam"],
         "name": "cbit exam",
         "description": "cbit exam",

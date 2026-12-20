@@ -34,6 +34,8 @@ pub enum Event {
     /// cbit closing mid-exam, with a copy of the sources: what changes before it opens again shows.
     Suspended { files: BTreeMap<String, String> },
     Closed { program: String, title: String, forced: bool },
+    /// Still open after being forced: Windows doesn't let cbit end it (run as administrator).
+    NotClosed { program: String, title: String },
     /// Simulation mode: what would have been closed.
     WouldClose { program: String, title: String },
     /// The sources at each build: a `fopen("D:\\notes.txt")` shows even if it's gone later.

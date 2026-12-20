@@ -65,7 +65,10 @@ export function alerts(d: Delivery, end: string): string[] {
   if (d.rezipped) list.push(t.alertRezipped);
   if (d.log === "missing") list.push(t.alertNoLog);
   if (d.exam === "missing") list.push(t.alertNoExam);
-  list.push(...attempt(d).flatMap((e) => warnings(e, end)));
+  for (const e of attempt(d)) {
+    list.push(...warnings(e, end));
+    if (e.kind === "not_closed") list.push(describe(e));
+  }
   const late = minutesLate(d, end);
   if (late) list.push(format(t.alertLate, { minutes: late }));
   if (nameMismatch(d)) list.push(t.nameMismatch);
@@ -86,6 +89,8 @@ export function describe(e: Entry): string {
       return t.eventSuspended;
     case "closed":
       return format(e.forced ? t.eventForced : t.eventClosed, { name });
+    case "not_closed":
+      return format(t.eventNotClosed, { name });
     case "would_close":
       return format(t.eventWouldClose, { name });
     case "build":

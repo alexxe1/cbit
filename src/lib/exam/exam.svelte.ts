@@ -42,6 +42,31 @@ export function clock(text: string | null): string {
   return text?.split(" ")[1]?.slice(0, 5) ?? "";
 }
 
+/** "45 min", "3 h 20 min", "2 days and 5 h": whole minutes, rounded up. */
+export function timeLeft(ms: number): string {
+  const t = i18n.t.exam;
+  const minutes = Math.max(1, Math.ceil(ms / 60000));
+  if (minutes < 60) return format(t.leftMinutes, { minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const rest = minutes % 60;
+    return rest ? format(t.leftHoursMinutes, { hours, minutes: rest }) : format(t.leftHours, { hours });
+  }
+  const days = Math.floor(hours / 24);
+  const dayText = format(days === 1 ? t.leftDay : t.leftDays, { days });
+  return hours % 24 ? format(t.leftDaysHours, { days: dayText, hours: hours % 24 }) : dayText;
+}
+
+/** The date of "2027-04-20 19:00" in the interface's language, e.g. "martes 20 de abril". */
+export function longDate(text: string): string {
+  return parseTime(text).toLocaleDateString(i18n.code, { weekday: "long", day: "numeric", month: "long" });
+}
+
+/** True if "2027-04-20 19:00" is today on this computer. */
+export function isToday(text: string): boolean {
+  return parseTime(text).toDateString() === new Date().toDateString();
+}
+
 class ExamState {
   /** The exam on screen: the start screen while not `active`, the exam itself after. */
   info = $state.raw<ExamInfo | null>(null);

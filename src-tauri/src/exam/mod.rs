@@ -1,6 +1,7 @@
 //! Exam mode: a .cbitexam file next to a project turns cbit into an exam environment. It never
 //! starts on its own: the student sees what will happen and chooses to start.
 
+mod clipboard;
 pub mod delivery;
 pub mod grading;
 mod keys;
@@ -79,6 +80,16 @@ pub(crate) fn parse_time(text: &str) -> Result<NaiveDateTime, String> {
 }
 
 fn load(path: &Path) -> Result<Exam, String> {
+    load_with(path, true)
+}
+
+/// Reviewing deliveries only needs the exam's key, times and hash: the teacher may keep the
+/// .cbitexam without the project next to it.
+fn load_for_review(path: &Path) -> Result<Exam, String> {
+    load_with(path, false)
+}
+
+fn load_with(path: &Path, needs_project: bool) -> Result<Exam, String> {
     let bytes = fs::read(path).map_err(|_| "exam-unreadable".to_string())?;
     let text = String::from_utf8_lossy(&bytes);
     let file: ExamFile = toml::from_str(&text).map_err(|e| format!("exam-syntax:{}", e.message()))?;
@@ -104,8 +115,12 @@ fn load(path: &Path) -> Result<Exam, String> {
         .flatten()
         .filter_map(Result::ok)
         .map(|item| item.path())
-        .find(|p| project::has_extension(p, &[EXTENSION]))
-        .ok_or_else(|| format!("exam-project:{}", file.project))?;
+        .find(|p| project::has_extension(p, &[EXTENSION]));
+    let project_file = match project_file {
+        Some(found) => found,
+        None if !needs_project => PathBuf::new(),
+        None => return Err(format!("exam-project:{}", file.project)),
+    };
     Ok(Exam { path: path.to_path_buf(), folder, project_dir, project_file, hash: keys::sha256_hex(&bytes), key, start, end, watchdog, file })
 }
 
@@ -305,6 +320,8 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String, late_al
     let root = fs::canonicalize(&exam.project_dir).map_err(|e| e.to_string())?;
     *ACTIVE_ROOT.write().unwrap_or_else(PoisonError::into_inner) = Some(root);
     let result = info(&exam, &progress);
+    // Also when resuming: anything could have been copied while cbit was closed.
+    clipboard::clear();
     let watch = watchdog::start(app.clone(), exam.watchdog, exam.project_dir.clone());
     *state.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Session { exam, log, _watch: watch });
     Ok(result)

@@ -21,6 +21,8 @@
   import { onMount } from "svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { confirm } from "$lib/confirm.svelte";
   import { handleShortcut } from "$lib/shortcuts";
   import { showEditorMenu } from "$lib/editor/editorMenu";
   import { workspace } from "$lib/editor/workspace.svelte";
@@ -100,8 +102,11 @@
     if (await exam.detect()) return;
     compilers.search(); // not awaited: the wizard and Preferences show them when they arrive
     project.pruneRecent();
+    // A file opened with a double click wins over the last project.
+    const launched = isTauri() ? await invoke<string[]>("launch_paths").catch(() => []) : [];
     const last = settings.values.lastProject;
-    if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
+    if (launched.length > 0) await project.openPaths(launched);
+    else if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
     // A few seconds later, so checking doesn't compete with opening the project.
     if (settings.values.checkUpdates && !settings.flatpak) setTimeout(() => updates.check({ announce: true }), UPDATE_CHECK_DELAY_MS);
   }
@@ -118,21 +123,33 @@
     wheelTotal = 0;
   }
 
+  /** Closing by accident mid-exam costs the student time, though the exam can go on later. */
+  function confirmLeavingExam(): Promise<boolean> {
+    const t = i18n.t.exam;
+    return confirm.ask({ title: t.closeTitle, message: t.closeMessage, ok: t.closeOk, cancel: t.closeCancel });
+  }
+
   onMount(() => {
     // Not passive: preventDefault has to work.
     window.addEventListener("wheel", onWheel, { passive: false });
     start();
     if (!isTauri()) return () => window.removeEventListener("wheel", onWheel);
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
-      if (!(await workspace.confirmQuit())) event.preventDefault();
+      if (exam.active && !exam.finished && !(await confirmLeavingExam())) event.preventDefault();
+      else if (!(await workspace.confirmQuit())) event.preventDefault();
       else {
         await debug.stop(); // gdb and the program it runs would outlive cbit
         await exam.suspend();
       }
     });
+    // Files dropped from the file manager open like with Open.
+    const unlistenDrop = getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type === "drop") project.openPaths(event.payload.paths);
+    });
     return () => {
       window.removeEventListener("wheel", onWheel);
       unlisten.then((stop) => stop());
+      unlistenDrop.then((stop) => stop());
     };
   });
 </script>

@@ -29,9 +29,41 @@ const SYSTEM: &[&str] = &[
 /// Accessibility tools: a student who needs them can't lose them mid-exam.
 const ACCESSIBILITY: &[&str] = &["narrator.exe", "magnify.exe", "osk.exe", "tabtip.exe"];
 
-/// Security software found in labs, by install folder (names change between versions).
-/// To be confirmed with the simulation mode in a lab.
-const SECURITY_FOLDERS: &[&str] = &["\\windows defender\\", "\\bromium\\", "\\hp\\sure click\\", "\\hp wolf"];
+/// Security software, by install folder (names change between versions): its alerts and panels
+/// stay open. Engines run as services without windows, which the watch never sees anyway.
+const SECURITY_FOLDERS: &[&str] = &[
+    "\\windows defender\\",
+    "\\bromium\\",
+    "\\hp\\sure click\\",
+    "\\hp wolf",
+    "\\avast software\\",
+    "\\avg\\",
+    "\\bitdefender",
+    "\\eset\\",
+    "\\kaspersky lab\\",
+    "\\malwarebytes\\",
+    "\\mcafee",
+    "\\norton",
+    "\\symantec",
+    "\\sophos\\",
+    "\\trend micro\\",
+    "\\panda security\\",
+    "\\crowdstrike\\",
+    "\\sentinelone\\",
+];
+
+/// Where only an administrator can put programs. Elsewhere, a folder named like an antivirus
+/// could hold anything (a copy of Notepad in "Desktop\\Norton").
+const PROTECTED_FOLDERS: &[&str] = &[
+    ":\\program files\\",
+    ":\\program files (x86)\\",
+    ":\\programdata\\microsoft\\windows defender\\",
+];
+
+fn is_security_software(path: &str) -> bool {
+    PROTECTED_FOLDERS.iter().any(|folder| path.contains(folder))
+        && SECURITY_FOLDERS.iter().any(|folder| path.contains(folder))
+}
 
 /// Started by cbit: its webview, consoles, the compiler, debugger and language server. The
 /// student's own program (and anything it starts) isn't here: `system("notepad")` gets closed too.
@@ -92,7 +124,7 @@ pub fn verdict(seen: &Seen) -> Verdict {
     }
     let allowed = SYSTEM.contains(&seen.program)
         || ACCESSIBILITY.contains(&seen.program)
-        || SECURITY_FOLDERS.iter().any(|folder| seen.path.contains(folder))
+        || is_security_software(seen.path)
         || (seen.from_cbit && (CBIT_HELPERS.contains(&seen.program) || seen.students));
     if allowed { Verdict::Allow } else { Verdict::Close }
 }
@@ -171,10 +203,9 @@ mod win {
         let own = std::process::id();
         let project = project_dir.to_string_lossy().to_lowercase().replace('/', "\\");
         let Ok(mut system) = sysinfo::System::new() else { return };
-        // Programs asked to close, by process: when, and whether they were forced already.
-        let mut asked: HashMap<u32, (Instant, bool)> = HashMap::new();
-        // Windows asked to close that are never forced, and windows already noted in simulation.
-        let mut polite: HashMap<usize, Instant> = HashMap::new();
+        // Programs asked to close, by process; Explorer folders and Store app frames, by window.
+        let mut asked: HashMap<u32, Pending> = HashMap::new();
+        let mut polite: HashMap<usize, Pending> = HashMap::new();
         let mut noted: HashSet<usize> = HashSet::new();
 
         while !stop.load(Ordering::Relaxed) {
@@ -200,11 +231,11 @@ mod win {
                 .filter(|(_, v)| *v != Verdict::Allow)
                 .collect();
 
-            // A program that closed its windows counts as closed, even if its process lingers
-            // (Chrome keeps running in the background for a while).
+            // Noted as closed only once its windows are gone. A program counts as closed even
+            // if its process lingers (Chrome keeps running in the background for a while).
             let showing: HashSet<u32> = to_close.iter().map(|(w, _)| w.pid).collect();
-            asked.retain(|pid, _| showing.contains(pid));
-            polite.retain(|handle, _| to_close.iter().any(|(w, _)| w.handle == *handle));
+            asked.retain(|pid, pending| showing.contains(pid) || !gone(app, pending));
+            polite.retain(|handle, pending| to_close.iter().any(|(w, _)| w.handle == *handle) || !gone(app, pending));
 
             for (window, verdict) in &to_close {
                 if mode == Mode::Simulate {
@@ -214,34 +245,69 @@ mod win {
                     continue;
                 }
                 if *verdict == Verdict::CloseOnly {
-                    match polite.get(&window.handle) {
-                        Some(when) if when.elapsed() < GRACE => {}
-                        seen => {
-                            if seen.is_none() {
-                                closed(app, window, false);
-                            }
-                            polite.insert(window.handle, Instant::now());
+                    match polite.get_mut(&window.handle) {
+                        None => {
+                            polite.insert(window.handle, Pending::new(window));
+                            close(window.handle);
+                            alert(app, window);
+                        }
+                        Some(pending) if pending.since.elapsed() >= GRACE => {
+                            pending.since = Instant::now();
                             close(window.handle);
                         }
+                        Some(_) => {}
                     }
                     continue;
                 }
                 match asked.get_mut(&window.pid) {
                     None => {
-                        asked.insert(window.pid, (Instant::now(), false));
+                        asked.insert(window.pid, Pending::new(window));
                         close(window.handle);
-                        closed(app, window, false);
+                        alert(app, window);
                     }
-                    Some((when, forced)) if !*forced && when.elapsed() >= GRACE => {
-                        *forced = true;
+                    Some(pending) if pending.since.elapsed() < GRACE => {}
+                    Some(pending) if !pending.forced => {
+                        pending.forced = true;
+                        pending.since = Instant::now();
                         terminate(window.pid);
-                        closed(app, window, true);
+                    }
+                    // Windows doesn't let a program end one that runs as administrator.
+                    Some(pending) if !pending.reported => {
+                        pending.reported = true;
+                        note(app, Event::NotClosed { program: pending.program.clone(), title: pending.title.clone() });
                     }
                     Some(_) => {}
                 }
             }
             std::thread::sleep(Duration::from_secs(1));
         }
+    }
+
+    struct Pending {
+        since: Instant,
+        forced: bool,
+        /// Already noted as impossible to close.
+        reported: bool,
+        program: String,
+        title: String,
+    }
+
+    impl Pending {
+        fn new(window: &Window) -> Self {
+            Self {
+                since: Instant::now(),
+                forced: false,
+                reported: false,
+                program: window.program.clone(),
+                title: window.title.clone(),
+            }
+        }
+    }
+
+    /// Its windows are gone: noted in the log. Returns true so `retain` drops it.
+    fn gone(app: &AppHandle, pending: &Pending) -> bool {
+        note(app, Event::Closed { program: pending.program.clone(), title: pending.title.clone(), forced: pending.forced });
+        true
     }
 
     fn note(app: &AppHandle, event: Event) {
@@ -251,12 +317,10 @@ mod win {
         }
     }
 
-    fn closed(app: &AppHandle, window: &Window, forced: bool) {
-        note(app, Event::Closed { program: window.program.clone(), title: window.title.clone(), forced });
-        if !forced {
-            beep();
-            let _ = app.emit(CLOSED_EVENT, Closed { program: window.program.clone(), title: window.title.clone() });
-        }
+    /// The student hears and sees it right away, before the program actually closes.
+    fn alert(app: &AppHandle, window: &Window) {
+        beep();
+        let _ = app.emit(CLOSED_EVENT, Closed { program: window.program.clone(), title: window.title.clone() });
     }
 
     fn descends_from(system: &sysinfo::System, pid: u32, ancestor: u32) -> bool {
@@ -405,6 +469,14 @@ mod tests {
     fn security_software_stays_by_folder() {
         let wolf = Seen { path: "c:\\program files\\hp\\sure click\\servers\\brprompt.exe", ..seen("brprompt.exe", "x") };
         assert_eq!(verdict(&wolf), Verdict::Allow);
+        let eset = Seen { path: "c:\\program files\\eset\\eset security\\egui.exe", ..seen("egui.exe", "x") };
+        assert_eq!(verdict(&eset), Verdict::Allow);
+    }
+
+    #[test]
+    fn a_folder_named_like_an_antivirus_outside_program_files_doesnt_count() {
+        let fake = Seen { path: "c:\\users\\ana\\desktop\\norton\\notepad.exe", ..seen("notepad.exe", "Notepad") };
+        assert_eq!(verdict(&fake), Verdict::Close);
     }
 
     #[test]

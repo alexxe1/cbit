@@ -65,6 +65,7 @@ pub fn run() {
             files::move_path,
             files::copy_path,
             files::existing_files,
+            files::launch_paths,
             files::rename_path,
             files::delete_to_trash,
             build::build_file,
@@ -116,7 +117,6 @@ pub fn run() {
             exam::exam_suspend,
             exam::delivery::exam_finish,
             exam::delivery::exam_create,
-            exam::delivery::exam_review,
             flatpak
         ])
         .run(tauri::generate_context!())

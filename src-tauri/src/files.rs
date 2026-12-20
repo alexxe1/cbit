@@ -242,6 +242,17 @@ pub fn copy_path(path: String, into_dir: String) -> Result<String, String> {
     Ok(to.to_string_lossy().into_owned())
 }
 
+/// Files cbit was started with, e.g. a .cbit opened with a double click.
+#[tauri::command]
+pub fn launch_paths() -> Vec<String> {
+    std::env::args_os()
+        .skip(1)
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
+}
+
 /// The paths that still exist, in the same order (e.g. to drop deleted recent projects).
 #[tauri::command]
 pub fn existing_files(paths: Vec<String>) -> Vec<String> {

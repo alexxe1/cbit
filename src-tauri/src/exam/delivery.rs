@@ -1,7 +1,7 @@
 //! Finishing an exam (the .zip the student hands in) and reviewing deliveries (the teacher's side).
 
 use super::log::{self, Entry, Event};
-use super::{ExamState, end_session, keys, load, read_progress, write_progress};
+use super::{ExamState, end_session, keys, load_for_review, read_progress, write_progress};
 use crate::project::{self, Hidden};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -373,7 +373,7 @@ pub(super) fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretK
 
 /// `paths`: delivered .zip files, or folders holding them.
 pub(super) fn review(original: &str, paths: &[String], passphrase: &str) -> Result<(Review, Vec<PathBuf>), String> {
-    let exam = load(Path::new(original))?;
+    let exam = load_for_review(Path::new(original))?;
     let key = keys::secret_key(passphrase);
     if key.public_key() != exam.key {
         return Err("exam-passphrase".into());
@@ -398,11 +398,6 @@ pub(super) fn review(original: &str, paths: &[String], passphrase: &str) -> Resu
     let review =
         Review { title: exam.file.title.clone(), end: exam.end.format("%Y-%m-%d %H:%M").to_string(), deliveries };
     Ok((review, zips))
-}
-
-#[tauri::command]
-pub async fn exam_review(original: String, paths: Vec<String>, passphrase: String) -> Result<Review, String> {
-    review(&original, &paths, &passphrase).map(|(review, _)| review)
 }
 
 #[cfg(test)]
@@ -445,6 +440,15 @@ mod tests {
         assert_eq!((&*delivery.exam, &*delivery.log, &*delivery.files), ("same", "ok", "same"));
         assert_eq!(delivery.code, code);
         assert_eq!(delivery.entries.len(), 3);
+
+        // The teacher keeps only the .cbitexam, without the project next to it.
+        let alone = dir.join("teacher");
+        fs::create_dir_all(&alone).unwrap();
+        let original = alone.join("Primer parcial.cbitexam");
+        fs::copy(&session.exam.path, &original).unwrap();
+        let (review, _) =
+            review(&original.to_string_lossy(), &[zip.to_string_lossy().into_owned()], "AAAA-BBBB-CCCC-DDDD").unwrap();
+        assert_eq!(review.deliveries[0].log, "ok");
 
         // The student edits main.c after finishing and zips the folder again.
         fs::write(session.exam.project_dir.join("main.c"), "// changed\n").unwrap();
