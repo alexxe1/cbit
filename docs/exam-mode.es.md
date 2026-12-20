@@ -110,8 +110,10 @@ avisa si el examen ya se terminó ahí, pero no lo bloquea.
   integrada.
 - Si cbit se cierra o se reinicia la computadora, al abrirlo de nuevo ofrece **Continuar examen** y
   anota qué archivos cambiaron mientras estaba cerrado.
-- **Terminar examen** pide la identificación, apellido y nombre, y hay que mantener apretado el
-  botón de entregar para evitar un clic sin querer. Crea
+- **Terminar examen** pide la identificación, apellido y nombre, y una nota opcional para el
+  profesor (por ejemplo "empecé tarde, lo acordamos en clase"): va dentro del registro, no se puede
+  cambiar después y aparece al revisar. Hay que mantener apretado el botón de entregar para evitar
+  un clic sin querer. Crea
   `DNI_Apellido_Nombre.zip` en el Escritorio (o en la carpeta del examen si no hay Escritorio). El
   zip tiene el proyecto, el `.cbitexam` y el registro `exam.cbitlog`.
 - Lo que cbit guarda para sí (el registro y el estado) va en la carpeta `.cbit-exam` dentro del
@@ -141,6 +143,21 @@ alumno volvió a empezar y entregó de nuevo), cuántos minutos después de la h
 zip que se descomprimió y se volvió a armar, y un nombre de zip que no coincide con los datos que se
 escribieron al terminar. Si diste tiempo extra, los minutos de más te dicen quién entró en él. Las
 líneas de un alumno anterior en la misma computadora aparecen atenuadas.
+
+### Corregir en cbit
+
+Desde los resultados, **Corregir en cbit…** pide una carpeta y descomprime ahí cada entrega, cada
+una en su carpeta. A la derecha aparece el panel de corrección: la lista de alumnos (con ✘ si algo
+falló o conviene mirarlo), y para el elegido su proyecto abierto en cbit para leerlo, compilarlo y
+ejecutarlo, su informe, la nota, un comentario y la casilla **Corregido**.
+
+Todo se guarda solo en un archivo `.cbitgrade` dentro de esa carpeta. Para seguir otro día:
+**Preferencias → Exámenes → Seguir corrigiendo…**, o abrir el `.cbitgrade` con Abrir. No vuelve a
+pedir la frase: el informe quedó guardado en el archivo. **Exportar a CSV** deja una planilla con
+la identificación, el nombre, la nota y el comentario de cada alumno junto al `.cbitgrade`.
+
+Compilar y ejecutar el proyecto de un alumno es correr su programa en tu computadora: si sospechas
+de una entrega, lee el código antes.
 
 ### Finales que se defienden en la misma computadora
 

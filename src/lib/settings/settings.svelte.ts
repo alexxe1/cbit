@@ -60,6 +60,7 @@ export type Settings = {
   sidebarWidth: number;
   bottomHeight: number;
   debugWidth: number;
+  gradingWidth: number;
 };
 
 export const FORMAT_STYLES = ["Microsoft", "WebKit", "LLVM", "Google", "Mozilla", "GNU"] as const;
@@ -72,6 +73,7 @@ export const PANEL_SIZES = {
   sidebarWidth: { min: 140, max: 0.4, default: 200 },
   bottomHeight: { min: 90, max: 0.6, default: 170 },
   debugWidth: { min: 200, max: 0.45, default: 260 },
+  gradingWidth: { min: 260, max: 0.5, default: 360 },
 } as const;
 export type PanelSize = keyof typeof PANEL_SIZES;
 
@@ -100,6 +102,7 @@ const DEFAULTS: Settings = {
   sidebarWidth: PANEL_SIZES.sidebarWidth.default,
   bottomHeight: PANEL_SIZES.bottomHeight.default,
   debugWidth: PANEL_SIZES.debugWidth.default,
+  gradingWidth: PANEL_SIZES.gradingWidth.default,
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {

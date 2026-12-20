@@ -120,10 +120,10 @@ class ExamState {
   }
 
   /** Returns an error code, or null when the .zip is ready. */
-  async finish(id: string, lastName: string, firstName: string): Promise<string | null> {
+  async finish(id: string, lastName: string, firstName: string, note: string): Promise<string | null> {
     if (!(await workspace.saveAll((path) => project.contains(path)))) return "exam-unsaved";
     try {
-      this.finished = await invoke<Finished>("exam_finish", { id, lastName, firstName });
+      this.finished = await invoke<Finished>("exam_finish", { id, lastName, firstName, note });
     } catch (error) {
       return String(error);
     }

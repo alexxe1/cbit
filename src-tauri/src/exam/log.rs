@@ -33,7 +33,16 @@ pub enum Event {
     WouldClose { program: String, title: String },
     /// The sources at each build: a `fopen("D:\\notes.txt")` shows even if it's gone later.
     Build { ok: bool, files: BTreeMap<String, String> },
-    Finished { id: String, last_name: String, first_name: String, hashes: BTreeMap<String, String>, code: String },
+    Finished {
+        id: String,
+        last_name: String,
+        first_name: String,
+        hashes: BTreeMap<String, String>,
+        code: String,
+        /// What the student wants the teacher to know, such as a late start agreed in class.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        note: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

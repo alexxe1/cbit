@@ -12,6 +12,7 @@
   let id = $state("");
   let lastName = $state("");
   let firstName = $state("");
+  let note = $state("");
   let sending = $state(false);
   let error = $state<string | null>(null);
 
@@ -46,7 +47,7 @@
 
   async function handIn() {
     sending = true;
-    const result = await exam.finish(id, lastName, firstName);
+    const result = await exam.finish(id, lastName, firstName, note);
     sending = false;
     error = result && examErrorText(result);
   }
@@ -85,6 +86,10 @@
         <label>{t.lastName}<input bind:value={lastName} autocomplete="off" /></label>
         <label>{t.firstName}<input bind:value={firstName} autocomplete="off" /></label>
       </div>
+      <label class="note-field">
+        {t.noteForTeacher}
+        <textarea bind:value={note} rows="2" placeholder={t.notePlaceholder}></textarea>
+      </label>
       <dl class="summary">
         <div><dt>{t.files}</dt><dd>{files}</dd></div>
         <div>
@@ -160,6 +165,25 @@
     border-radius: var(--radius-control);
   }
 
+  .note-field {
+    margin-bottom: 16px;
+  }
+
+  textarea {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    padding: 7px 10px;
+    font: inherit;
+    font-size: var(--text-base);
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    resize: vertical;
+  }
+
+  textarea:focus-visible,
   input:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 0;

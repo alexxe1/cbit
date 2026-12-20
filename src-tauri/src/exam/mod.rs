@@ -2,6 +2,7 @@
 //! starts on its own: the student sees what will happen and chooses to start.
 
 pub mod delivery;
+pub mod grading;
 mod keys;
 mod log;
 mod watchdog;

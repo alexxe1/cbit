@@ -38,6 +38,8 @@
   import { exam } from "$lib/exam/exam.svelte";
   import ExamStart from "$lib/components/ExamStart.svelte";
   import ExamFinishDialog from "$lib/components/ExamFinishDialog.svelte";
+  import GradingPanel from "$lib/components/GradingPanel.svelte";
+  import { grading } from "$lib/exam/grading.svelte";
   import ExamPrepareDialog from "$lib/components/ExamPrepareDialog.svelte";
   import ExamReviewDialog from "$lib/components/ExamReviewDialog.svelte";
 
@@ -154,9 +156,11 @@
   class="app"
   class:debugging={debug.active}
   class:presenting={presentation.active}
+  class:grading={grading.active}
   style:--sidebar-width="{settings.values.sidebarWidth}px"
   style:--bottom-height="{settings.values.bottomHeight}px"
   style:--debug-width="{settings.values.debugWidth}px"
+  style:--grading-width="{settings.values.gradingWidth}px"
 >
   <div class="area-toolbar"><Toolbar /></div>
   <div class="area-sidebar">
@@ -168,6 +172,12 @@
     <div class="area-debug">
       <DebugPanel />
       {@render splitter("debugWidth", "left", i18n.t.splitter.debug)}
+    </div>
+  {/if}
+  {#if grading.active}
+    <div class="area-grading">
+      <GradingPanel />
+      {@render splitter("gradingWidth", "left", i18n.t.splitter.grading)}
     </div>
   {/if}
   <div class="area-bottom">
@@ -198,6 +208,7 @@
     --sidebar: min(var(--sidebar-width), 40vw);
     --bottom: min(var(--bottom-height), 60vh);
     --debug: min(var(--debug-width), 45vw);
+    --grading: min(var(--grading-width), 50vw);
     display: grid;
     grid-template-areas:
       "toolbar toolbar"
@@ -241,12 +252,50 @@
     grid-template-columns: 1fr var(--debug);
   }
 
+  /* Grading: the deliveries run the whole height on the right, beside the code and the terminal. */
+  .app.grading {
+    grid-template-areas:
+      "toolbar toolbar toolbar"
+      "sidebar editor  grading"
+      "sidebar bottom  grading"
+      "status  status  status";
+    grid-template-columns: var(--sidebar) 1fr var(--grading);
+  }
+
+  .app.grading.debugging {
+    grid-template-areas:
+      "toolbar toolbar toolbar toolbar"
+      "sidebar editor  debug   grading"
+      "sidebar bottom  bottom  grading"
+      "status  status  status  status";
+    grid-template-columns: var(--sidebar) 1fr var(--debug) var(--grading);
+  }
+
+  .app.grading.presenting {
+    grid-template-areas:
+      "toolbar toolbar"
+      "editor  grading"
+      "bottom  grading"
+      "status  status";
+    grid-template-columns: 1fr var(--grading);
+  }
+
+  .app.grading.presenting.debugging {
+    grid-template-areas:
+      "toolbar toolbar toolbar"
+      "editor  debug   grading"
+      "bottom  bottom  grading"
+      "status  status  status";
+    grid-template-columns: 1fr var(--debug) var(--grading);
+  }
+
   .app.presenting .area-sidebar {
     display: none;
   }
 
   .area-toolbar { grid-area: toolbar; }
   .area-debug   { grid-area: debug; }
+  .area-grading { grid-area: grading; }
   .area-sidebar { grid-area: sidebar; }
   .area-editor  { grid-area: editor; }
   .area-bottom  { grid-area: bottom; }

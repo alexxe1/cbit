@@ -9,6 +9,7 @@
   import { updates } from "$lib/updates.svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { examTools } from "$lib/exam/examTools.svelte";
+  import { grading } from "$lib/exam/grading.svelte";
 
   const REPOSITORY = "https://github.com/alexxe1/cbit";
   import LanguageChoice from "./settings/LanguageChoice.svelte";
@@ -55,6 +56,11 @@
   function openExamTool(mode: "prepare" | "review") {
     preferences.close();
     examTools.show(mode);
+  }
+
+  function continueGrading() {
+    preferences.close();
+    grading.openDialog();
   }
 
   function openFolder() {
@@ -109,6 +115,7 @@
         <div class="buttons">
           <button class="secondary" onclick={() => openExamTool("prepare")}>{i18n.t.examTools.prepare}</button>
           <button class="secondary" onclick={() => openExamTool("review")}>{i18n.t.examTools.review}</button>
+          <button class="secondary" onclick={continueGrading}>{i18n.t.examTools.continueGrading}</button>
         </div>
       {:else}
         <h3>cbit {updates.current ?? ""}</h3>

@@ -78,7 +78,7 @@ fn code_for(exam_hash: &str, hashes: &BTreeMap<String, String>) -> String {
 }
 
 /// "Pérez Gómez" -> "Perez_Gomez": the name goes in a file name that has to survive any system.
-fn file_name_part(text: &str) -> String {
+pub(super) fn file_name_part(text: &str) -> String {
     let folded: String = text
         .trim()
         .chars()
@@ -131,6 +131,7 @@ pub fn exam_finish(
     id: String,
     last_name: String,
     first_name: String,
+    note: String,
 ) -> Result<Finished, String> {
     let parts = [&id, &last_name, &first_name].map(|p| file_name_part(p));
     if parts.iter().any(String::is_empty) {
@@ -147,6 +148,7 @@ pub fn exam_finish(
         first_name: first_name.trim().into(),
         hashes,
         code: code.clone(),
+        note: note.trim().into(),
     });
 
     let name = format!("{}.zip", parts.join("_"));
@@ -240,17 +242,17 @@ pub async fn exam_create(exam: NewExam) -> Result<Created, String> {
     Ok(Created { path: path.to_string_lossy().into_owned(), passphrase })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Delivery {
-    file: String,
+    pub file: String,
     /// "same", "different" or "missing": the .cbitexam inside against the teacher's.
-    exam: &'static str,
+    exam: String,
     /// "ok", "broken" or "missing".
-    log: &'static str,
+    log: String,
     broken_lines: usize,
     /// "same", "different" or "unknown": the files against what the log saw at the end.
-    files: &'static str,
+    files: String,
     code: String,
     rezipped: bool,
     entries: Vec<Entry>,
@@ -260,9 +262,9 @@ pub struct Delivery {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
-    title: String,
-    end: String,
-    deliveries: Vec<Delivery>,
+    pub title: String,
+    pub end: String,
+    pub deliveries: Vec<Delivery>,
 }
 
 struct Unpacked {
@@ -271,6 +273,21 @@ struct Unpacked {
     hashes: BTreeMap<String, String>,
     /// Not the zip cbit made: it was unpacked and packed again.
     rezipped: bool,
+}
+
+/// Unzipped and zipped again, a delivery usually gains a folder around everything: "x/".
+pub(super) fn wrapper<'a>(names: impl Iterator<Item = &'a str> + Clone) -> Option<String> {
+    let top = names.clone().find(|name| !skipped(name))?.split_once('/')?.0;
+    let top = format!("{top}/");
+    let mut all = names.clone().filter(|name| !skipped(name));
+    let inside = all.all(|name| name.starts_with(&top));
+    let has_log = names.filter_map(|name| name.strip_prefix(&top)).any(|rest| rest == log::LOG_NAME);
+    (inside && has_log).then_some(top)
+}
+
+/// What the zip tools of macOS and the hidden folders of cbit leave behind.
+pub(super) fn skipped(name: &str) -> bool {
+    name.starts_with("__MACOSX/") || name.split('/').any(|part| part.starts_with('.'))
 }
 
 fn unpack(path: &Path) -> io::Result<Unpacked> {
@@ -282,8 +299,7 @@ fn unpack(path: &Path) -> io::Result<Unpacked> {
             continue;
         }
         let name = entry.name().map_err(io::Error::other)?.to_string();
-        // What the zip tools of macOS and the hidden folders of cbit leave behind.
-        if name.starts_with("__MACOSX/") || name.split('/').any(|part| part.starts_with('.')) {
+        if skipped(&name) {
             continue;
         }
         let mut bytes = Vec::new();
@@ -313,14 +329,14 @@ fn unpack(path: &Path) -> io::Result<Unpacked> {
     Ok(unpacked)
 }
 
-fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretKey) -> Delivery {
+pub(super) fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretKey) -> Delivery {
     let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let mut delivery = Delivery {
         file,
-        exam: "missing",
-        log: "missing",
+        exam: "missing".into(),
+        log: "missing".into(),
         broken_lines: 0,
-        files: "unknown",
+        files: "unknown".into(),
         code: String::new(),
         rezipped: false,
         entries: Vec::new(),
@@ -336,19 +352,19 @@ fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretKey) -> Deli
     delivery.rezipped = unpacked.rezipped;
     let delivered_exam_hash = unpacked.exam.as_deref().map(keys::sha256_hex);
     if let Some(hash) = &delivered_exam_hash {
-        delivery.exam = if hash == exam_hash { "same" } else { "different" };
+        delivery.exam = if hash == exam_hash { "same" } else { "different" }.into();
     }
     delivery.code = code_for(delivered_exam_hash.as_deref().unwrap_or(""), &unpacked.hashes);
     if let Some(text) = &unpacked.log {
         let reading = log::read(text, key);
         delivery.broken_lines = reading.broken.len();
-        delivery.log = if reading.broken.is_empty() && !reading.entries.is_empty() { "ok" } else { "broken" };
+        delivery.log = if reading.broken.is_empty() && !reading.entries.is_empty() { "ok" } else { "broken" }.into();
         let last_hashes = reading.entries.iter().rev().find_map(|entry| match &entry.event {
             Event::Finished { hashes, .. } => Some(hashes),
             _ => None,
         });
         if let Some(hashes) = last_hashes {
-            delivery.files = if *hashes == unpacked.hashes { "same" } else { "different" };
+            delivery.files = if *hashes == unpacked.hashes { "same" } else { "different" }.into();
         }
         delivery.entries = reading.entries;
     }
@@ -356,10 +372,9 @@ fn review_one(path: &Path, exam_hash: &str, key: &crypto_box::SecretKey) -> Deli
 }
 
 /// `paths`: delivered .zip files, or folders holding them.
-#[tauri::command]
-pub async fn exam_review(original: String, paths: Vec<String>, passphrase: String) -> Result<Review, String> {
-    let exam = load(Path::new(&original))?;
-    let key = keys::secret_key(&passphrase);
+pub(super) fn review(original: &str, paths: &[String], passphrase: &str) -> Result<(Review, Vec<PathBuf>), String> {
+    let exam = load(Path::new(original))?;
+    let key = keys::secret_key(passphrase);
     if key.public_key() != exam.key {
         return Err("exam-passphrase".into());
     }
@@ -380,7 +395,14 @@ pub async fn exam_review(original: String, paths: Vec<String>, passphrase: Strin
         }
     }
     let deliveries = zips.iter().map(|zip| review_one(zip, &exam.hash, &key)).collect();
-    Ok(Review { title: exam.file.title.clone(), end: exam.end.format("%Y-%m-%d %H:%M").to_string(), deliveries })
+    let review =
+        Review { title: exam.file.title.clone(), end: exam.end.format("%Y-%m-%d %H:%M").to_string(), deliveries };
+    Ok((review, zips))
+}
+
+#[tauri::command]
+pub async fn exam_review(original: String, paths: Vec<String>, passphrase: String) -> Result<Review, String> {
+    review(&original, &paths, &passphrase).map(|(review, _)| review)
 }
 
 #[cfg(test)]
@@ -413,13 +435,14 @@ mod tests {
             first_name: "Juan".into(),
             hashes,
             code: code.clone(),
+            note: String::new(),
         });
         let zip = dir.join("40123456_Perez_Juan.zip");
         write_zip(&zip, &session.exam.path, session.log.path(), &session.exam.project_dir).unwrap();
 
         let key = keys::secret_key("AAAA-BBBB-CCCC-DDDD");
         let delivery = review_one(&zip, &session.exam.hash, &key);
-        assert_eq!((delivery.exam, delivery.log, delivery.files), ("same", "ok", "same"));
+        assert_eq!((&*delivery.exam, &*delivery.log, &*delivery.files), ("same", "ok", "same"));
         assert_eq!(delivery.code, code);
         assert_eq!(delivery.entries.len(), 3);
 
@@ -445,8 +468,29 @@ mod tests {
         writer.start_file("40123456_Perez_Juan/.DS_Store", SimpleFileOptions::default()).unwrap();
         writer.finish().unwrap();
         let delivery = review_one(&rezipped, &session.exam.hash, &key);
-        assert_eq!((delivery.exam, delivery.log, delivery.files), ("same", "ok", "different"));
+        assert_eq!((&*delivery.exam, &*delivery.log, &*delivery.files), ("same", "ok", "different"));
         assert!(delivery.rezipped);
+        // Grading unpacks both into a folder of the teacher's, each with its project found.
+        let folder = dir.join("grading");
+        let original = session.exam.path.to_string_lossy().into_owned();
+        let view = tauri::async_runtime::block_on(super::super::grading::grading_create(
+            original.clone(),
+            vec![zip.to_string_lossy().into_owned(), rezipped.to_string_lossy().into_owned()],
+            "AAAA-BBBB-CCCC-DDDD".into(),
+            folder.to_string_lossy().into_owned(),
+        ))
+        .unwrap();
+        let json = serde_json::to_value(&view).unwrap();
+        for student in json["students"].as_array().unwrap() {
+            assert!(Path::new(student["project"].as_str().unwrap()).is_file());
+        }
+        let again = tauri::async_runtime::block_on(super::super::grading::grading_create(
+            original,
+            vec![zip.to_string_lossy().into_owned()],
+            "AAAA-BBBB-CCCC-DDDD".into(),
+            folder.to_string_lossy().into_owned(),
+        ));
+        assert!(matches!(again, Err(e) if e.starts_with("grading-exists")));
     }
 
     #[test]
