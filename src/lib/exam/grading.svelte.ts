@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ask, message } from "@tauri-apps/plugin-dialog";
+import { message } from "@tauri-apps/plugin-dialog";
+import { confirm } from "$lib/confirm.svelte";
 import { i18n } from "$lib/i18n/i18n.svelte";
 import { project } from "$lib/project/project.svelte";
 import { pickFiles } from "$lib/fileDialogs";
@@ -71,10 +72,11 @@ class Grading {
   private async beforeOpen(file: string): Promise<boolean> {
     if (!this.view || this.isStudentProject(file)) return true;
     const t = i18n.t.examTools;
-    const leave = await ask(t.leaveGrading, {
-      kind: "warning",
-      okLabel: t.leaveGradingOk,
-      cancelLabel: i18n.t.dialogs.cancel,
+    const leave = await confirm.ask({
+      title: t.leaveGradingTitle,
+      message: t.leaveGrading,
+      ok: t.leaveGradingOk,
+      cancel: i18n.t.dialogs.cancel,
     });
     if (leave) await this.close();
     return leave && !this.view;

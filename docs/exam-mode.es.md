@@ -150,9 +150,9 @@ Desde los resultados, **Corregir en cbit…** pide una carpeta y descomprime ah�
 una en su carpeta. A la derecha aparece el panel de corrección: la lista de alumnos (con ✘ si algo
 falló o conviene mirarlo), y para el elegido su proyecto abierto en cbit para leerlo, compilarlo y
 ejecutarlo, su informe, la nota, un comentario y la casilla **Corregido**. Si un archivo cambió
-mientras cbit estaba cerrado, **Ver qué cambió** muestra las líneas agregadas y quitadas. Una
-entrega agregada por error se puede **dejar de lado**: queda tachada, no cuenta ni va al CSV, y sus
-archivos siguen en el disco. Abrir otro proyecto pregunta antes, porque sale del modo corrección.
+mientras cbit estaba cerrado, **Ver los cambios** muestra las líneas agregadas y quitadas. Una
+entrega agregada por error se puede **excluir**: queda tachada, no se cuenta ni se exporta al CSV, y
+sus archivos siguen en el disco. Abrir otro proyecto pregunta antes, porque sale del modo corrección.
 
 Todo se guarda solo en un archivo `.cbitgrade` dentro de esa carpeta. Para seguir otro día:
 **Preferencias → Exámenes → Seguir corrigiendo…**, o abrir el `.cbitgrade` con Abrir. No vuelve a

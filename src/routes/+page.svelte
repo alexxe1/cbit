@@ -39,6 +39,7 @@
   import ExamStart from "$lib/components/ExamStart.svelte";
   import ExamFinishDialog from "$lib/components/ExamFinishDialog.svelte";
   import GradingPanel from "$lib/components/GradingPanel.svelte";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { grading } from "$lib/exam/grading.svelte";
   import ExamPrepareDialog from "$lib/components/ExamPrepareDialog.svelte";
   import ExamReviewDialog from "$lib/components/ExamReviewDialog.svelte";
@@ -195,6 +196,7 @@
 <UpdateToast />
 <NoticeToast />
 <ImportDialog />
+<ConfirmDialog />
 <ExamFinishDialog />
 <ExamPrepareDialog />
 <ExamReviewDialog />

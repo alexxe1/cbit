@@ -7,6 +7,7 @@
   import CodeEditor from "./CodeEditor.svelte";
   import ErrorPopup from "./ErrorPopup.svelte";
   import RecentProjects from "./RecentProjects.svelte";
+  import { settings } from "$lib/settings/settings.svelte";
 
   function closeOnMiddleClick(event: MouseEvent, id: number) {
     if (event.button === 1) workspace.close(id);
@@ -103,12 +104,15 @@
           {i18n.t.editor.newFile}
           <kbd>Ctrl+N</kbd>
         </button>
-        <button class="action" onclick={() => project.openDialog()}>
-          <FolderOpen size={17} strokeWidth={1.75} />
-          {i18n.t.editor.openFile}
-          <kbd>Ctrl+O</kbd>
-        </button>
-        <RecentProjects />
+        <!-- During an exam nothing outside its project opens. -->
+        {#if !settings.examLocked}
+          <button class="action" onclick={() => project.openDialog()}>
+            <FolderOpen size={17} strokeWidth={1.75} />
+            {i18n.t.editor.openFile}
+            <kbd>Ctrl+O</kbd>
+          </button>
+          <RecentProjects />
+        {/if}
       </div>
     {/if}
   </div>
