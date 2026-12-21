@@ -95,7 +95,7 @@ class Grading {
       if (project.current) await project.close();
       return;
     }
-    if (!project.current || !samePath(project.current.file, student.project)) await project.open(student.project, { remember: false });
+    if (!project.current || !samePath(project.current.file, student.project)) await project.open(student.project, { remember: false, delivery: true });
   }
 
   mark(index: number, change: Partial<Mark>) {

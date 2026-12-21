@@ -109,6 +109,8 @@ class ExamState {
   /** `late`: after the end time, as agreed with the teacher; it goes into the log. */
   async start(late = false): Promise<string | null> {
     if (!this.info) return "exam-unreadable";
+    // Before starting: on Windows cbit then also clears the Win+V history, and this mustn't come after.
+    await navigator.clipboard?.writeText("").catch(() => {});
     try {
       this.info = await invoke<ExamInfo>("exam_start", { path: this.info.path, lateAllowed: late });
     } catch (error) {
@@ -120,8 +122,6 @@ class ExamState {
     this.stopListening ??= await listen<{ program: string; title: string }>("exam://closed", (event) =>
       notice.show(format(i18n.t.exam.closed, { name: event.payload.title || event.payload.program })),
     );
-    // Whatever was copied before the exam stays out of it.
-    await navigator.clipboard?.writeText("").catch(() => {});
     if (project.current) await project.close();
     await project.open(this.info.projectFile, { remember: false });
     return null;

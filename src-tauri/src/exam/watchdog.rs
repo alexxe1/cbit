@@ -96,7 +96,20 @@ pub enum Verdict {
     /// Asked to close, never forced: Windows' file explorer (also the taskbar), the host of
     /// Store apps (it runs several).
     CloseOnly,
+    /// Ended at once: tools that can end cbit and take their time with WM_CLOSE, with no work
+    /// of the student's to lose.
+    End,
 }
+
+const END_AT_ONCE: &[&str] = &[
+    "taskmgr.exe",
+    "resmon.exe",
+    "perfmon.exe",
+    "procexp.exe",
+    "procexp64.exe",
+    "processhacker.exe",
+    "systeminformer.exe",
+];
 
 #[cfg_attr(not(windows), allow(dead_code))]
 pub struct Seen<'a> {
@@ -126,7 +139,13 @@ pub fn verdict(seen: &Seen) -> Verdict {
         || ACCESSIBILITY.contains(&seen.program)
         || is_security_software(seen.path)
         || (seen.from_cbit && (CBIT_HELPERS.contains(&seen.program) || seen.students));
-    if allowed { Verdict::Allow } else { Verdict::Close }
+    if allowed {
+        Verdict::Allow
+    } else if END_AT_ONCE.contains(&seen.program) {
+        Verdict::End
+    } else {
+        Verdict::Close
+    }
 }
 
 /// Stops the watch when dropped.
@@ -249,7 +268,7 @@ mod win {
                         None => {
                             polite.insert(window.handle, Pending::new(window));
                             close(window.handle);
-                            alert(app, window);
+                            beep();
                         }
                         Some(pending) if pending.since.elapsed() >= GRACE => {
                             pending.since = Instant::now();
@@ -260,10 +279,17 @@ mod win {
                     continue;
                 }
                 match asked.get_mut(&window.pid) {
+                    None if *verdict == Verdict::End => {
+                        let mut pending = Pending::new(window);
+                        pending.forced = true;
+                        asked.insert(window.pid, pending);
+                        terminate(window.pid);
+                        beep();
+                    }
                     None => {
                         asked.insert(window.pid, Pending::new(window));
                         close(window.handle);
-                        alert(app, window);
+                        beep();
                     }
                     Some(pending) if pending.since.elapsed() < GRACE => {}
                     Some(pending) if !pending.forced => {
@@ -304,9 +330,11 @@ mod win {
         }
     }
 
-    /// Its windows are gone: noted in the log. Returns true so `retain` drops it.
+    /// Its windows are gone: noted in the log and shown to the student. Returns true so `retain`
+    /// drops it.
     fn gone(app: &AppHandle, pending: &Pending) -> bool {
         note(app, Event::Closed { program: pending.program.clone(), title: pending.title.clone(), forced: pending.forced });
+        let _ = app.emit(CLOSED_EVENT, Closed { program: pending.program.clone(), title: pending.title.clone() });
         true
     }
 
@@ -315,12 +343,6 @@ mod win {
         if let Some(session) = state.0.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
             session.log.write(event);
         }
-    }
-
-    /// The student hears and sees it right away, before the program actually closes.
-    fn alert(app: &AppHandle, window: &Window) {
-        beep();
-        let _ = app.emit(CLOSED_EVENT, Closed { program: window.program.clone(), title: window.title.clone() });
     }
 
     fn descends_from(system: &sysinfo::System, pid: u32, ancestor: u32) -> bool {
@@ -477,6 +499,12 @@ mod tests {
     fn a_folder_named_like_an_antivirus_outside_program_files_doesnt_count() {
         let fake = Seen { path: "c:\\users\\ana\\desktop\\norton\\notepad.exe", ..seen("notepad.exe", "Notepad") };
         assert_eq!(verdict(&fake), Verdict::Close);
+    }
+
+    #[test]
+    fn tools_that_can_end_cbit_end_at_once() {
+        assert_eq!(verdict(&seen("taskmgr.exe", "TaskManagerWindow")), Verdict::End);
+        assert_eq!(verdict(&seen("procexp64.exe", "PROCEXPL")), Verdict::End);
     }
 
     #[test]

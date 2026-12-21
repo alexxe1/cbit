@@ -178,10 +178,11 @@ class ProjectState {
    * `quiet` skips the error dialog (reopening the last project when it no longer exists).
    * `remember`: false keeps it out of the recent projects (an exam's project).
    */
-  async open(file: string, { quiet = false, remember = true } = {}): Promise<boolean> {
+  /** `delivery`: a student's delivery being graded, which carries its exam along but isn't one. */
+  async open(file: string, { quiet = false, remember = true, delivery = false } = {}): Promise<boolean> {
     if (this.beforeOpen && !(await this.beforeOpen(file))) return false;
     // A project whose exam is on opens as the exam, never in normal mode.
-    if (!settings.examLocked && isTauri()) {
+    if (!settings.examLocked && !delivery && isTauri()) {
       const examFile = await invoke<string | null>("exam_for_project", { projectFile: file }).catch(() => null);
       if (examFile) {
         const { exam } = await import("$lib/exam/exam.svelte");

@@ -348,7 +348,7 @@ pub fn exam_start(app: AppHandle, state: State<ExamState>, path: String, late_al
     *ACTIVE_ROOT.write().unwrap_or_else(PoisonError::into_inner) = Some(root);
     let result = info(&exam, &progress);
     // Also when resuming: anything could have been copied while cbit was closed.
-    clipboard::clear();
+    clipboard::clear(app.path().app_log_dir().unwrap_or_default());
     let watch = watchdog::start(app.clone(), exam.watchdog, exam.project_dir.clone());
     *state.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Session { exam, log, _watch: watch });
     Ok(result)
