@@ -137,11 +137,16 @@ class SettingsState {
   /** Loads the saved settings (only inside the app; the browser keeps the defaults). */
   async load() {
     if (isTauri()) {
-      this.flatpak = await invoke<boolean>("flatpak");
-      this.store = await load("settings.json", { autoSave: 300, defaults: {} });
+      const [flatpak, store] = await Promise.all([
+        invoke<boolean>("flatpak"),
+        load("settings.json", { autoSave: 300, defaults: {} }),
+      ]);
+      this.flatpak = flatpak;
+      this.store = store;
+      const saved = new Map(await store.entries());
       for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
-        const saved = await this.store.get(key);
-        if (saved !== undefined) (this.values as Record<string, unknown>)[key] = validated(key, saved);
+        const value = saved.get(key);
+        if (value !== undefined) (this.values as Record<string, unknown>)[key] = validated(key, value);
       }
     }
     this.apply();

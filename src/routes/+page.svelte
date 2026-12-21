@@ -76,22 +76,27 @@
   }
 
   async function start() {
+    const temp = isTauri() ? tempDir().catch(() => null) : null;
     try {
       settings.configFolder = await loadUserExtensions();
     } catch (error) {
       console.warn("Couldn't load user themes and languages:", error);
     }
-    if (isTauri()) tempFolder = await tempDir().catch(() => null);
     try {
       await settings.load(); // the chosen compiler is known after this
-      await Promise.all([languageServer.detect(), isTauri() ? build.detectCompiler() : null]);
     } finally {
       hideLoadingScreen();
     }
-    compilers.search(); // not awaited: the wizard and Preferences show them when they arrive
+    // The loading screen doesn't wait for these: they run the compiler, slow to start on Windows.
+    const detecting = languageServer.detect();
+    if (isTauri()) build.detectCompiler();
     project.pruneRecent();
+    tempFolder = await temp;
+    await detecting;
+    workspace.reattachLanguageServer(); // a file opened while detecting gets clangd now
     const last = settings.values.lastProject;
     if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
+    compilers.search(); // not awaited: the wizard and Preferences show them when they arrive
     // A few seconds later, so checking doesn't compete with opening the project.
     if (settings.values.checkUpdates && !settings.flatpak) setTimeout(() => updates.check({ announce: true }), UPDATE_CHECK_DELAY_MS);
   }

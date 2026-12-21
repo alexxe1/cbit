@@ -177,14 +177,17 @@ fn fallback_flags_for(compiler: &Path, language: Language) -> Vec<String> {
     flags
 }
 
-/// Empty with the system's own compiler: clangd finds its headers by itself.
+/// Empty with the system's own compiler: clangd finds its headers by itself. Off the main
+/// thread, since it runs the compiler twice.
 #[tauri::command]
-pub fn clangd_fallback_flags(cpp: bool) -> Vec<String> {
+pub async fn clangd_fallback_flags(cpp: bool) -> Vec<String> {
     let language = if cpp { Language::Cpp } else { Language::C };
     if bundled_gcc().is_none() && chosen().is_none() {
         return Vec::new();
     }
-    fallback_flags_for(&compiler_path(language), language)
+    tauri::async_runtime::spawn_blocking(move || fallback_flags_for(&compiler_path(language), language))
+        .await
+        .unwrap_or_default()
 }
 
 #[derive(Serialize)]
