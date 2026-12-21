@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
+import type { FitAddon } from "@xterm/addon-fit";
+import type { Terminal } from "@xterm/xterm";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 
 export type DebugTerminal = { device: string | null; pid: number | null };
@@ -25,16 +25,24 @@ function dim(text: string): string {
 class IntegratedTerminal {
   running = $state(false);
   private term: Terminal | null = null;
-  private fit = new FitAddon();
+  private fit: FitAddon | null = null;
+  private creating: Promise<Terminal> | null = null;
   /** Events carry the run's id, so late output from an earlier run is ignored. */
   private runId = 0;
   private stopped = false;
   private external = false;
   private listening: Promise<unknown> | null = null;
 
-  private widget(): Terminal {
-    if (this.term) return this.term;
+  /** xterm is loaded the first time it's needed: it's a large part of the app's code. */
+  private widget(): Promise<Terminal> {
+    this.creating ??= this.create();
+    return this.creating;
+  }
+
+  private async create(): Promise<Terminal> {
+    const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
     const term = new Terminal({ convertEol: false, cursorBlink: true, scrollback: 5000 });
+    this.fit = new FitAddon();
     term.loadAddon(this.fit);
     // F keys are cbit's (F7 steps in the debugger, F9 runs): the program never sees them.
     term.attachCustomKeyEventHandler((event) => !/^F\d+$/.test(event.key));
@@ -47,8 +55,9 @@ class IntegratedTerminal {
   }
 
   /** Shows the widget in `container` (moving it there if it was showing elsewhere). */
-  attach(container: HTMLElement) {
-    const term = this.widget();
+  async attach(container: HTMLElement) {
+    const term = await this.widget();
+    if (!container.isConnected) return;
     if (term.element) container.appendChild(term.element);
     else term.open(container);
     this.resize();
@@ -56,7 +65,7 @@ class IntegratedTerminal {
 
   resize() {
     if (!this.term?.element?.isConnected || this.term.element.clientWidth === 0) return;
-    this.fit.fit();
+    this.fit?.fit();
     if (this.running) invoke("terminal_resize", { cols: this.term.cols, rows: this.term.rows });
   }
 
@@ -89,7 +98,7 @@ class IntegratedTerminal {
   async run(executable: string) {
     if (!isTauri()) return;
     await this.listen();
-    const term = this.widget();
+    const term = await this.widget();
     term.reset();
     this.stopped = false;
     this.running = true;
@@ -109,7 +118,7 @@ class IntegratedTerminal {
     this.external = external;
     if (external) return { device: await invoke<string | null>("debug_terminal_open"), pid: null };
     await this.listen();
-    const term = this.widget();
+    const term = await this.widget();
     term.reset();
     this.stopped = false;
     const id = ++this.runId;
