@@ -177,8 +177,13 @@ pub fn compiler_name(first_line: &str) -> Option<String> {
 }
 
 /// None if there's no compiler (on macOS, also when the command line tools aren't installed).
+/// Off the main thread: starting gcc takes a while on Windows, and the window would freeze.
 #[tauri::command]
-pub fn compiler_version() -> Option<String> {
+pub async fn compiler_version() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(installed_compiler_version).await.ok().flatten()
+}
+
+fn installed_compiler_version() -> Option<String> {
     let output = crate::toolchain::compiler_command(Language::C).arg("--version").output().ok()?;
     if !output.status.success() {
         return None;
@@ -272,7 +277,7 @@ pub mod tests {
     }
 
     pub fn has_gcc() -> bool {
-        compiler_version().is_some()
+        installed_compiler_version().is_some()
     }
 
     pub fn has_gxx() -> bool {
