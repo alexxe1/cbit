@@ -28,7 +28,7 @@ cbit se ejecuta en la computadora del alumno y su código es abierto, por lo que
 guarda en esa computadora puede considerarse secreto. Con esa limitación, el modo examen permite:
 
 - Mantener al alumno dentro del proyecto y cerrar los programas que abra, sin entrar en conflicto
-  con antivirus como HP Wolf Security.
+  con el antivirus de la computadora.
 - Dejar constancia de lo que pasó durante el examen: programas cerrados, compilaciones (cada una
   con una copia del código), cierres y reaperturas de cbit y archivos modificados mientras cbit
   estaba cerrado.
@@ -299,9 +299,10 @@ no permita reemplazar el archivo.
 Sí. Para cada turno hay que copiar de nuevo la carpeta del examen. Si un alumno abre un examen que ya
 se terminó en esa computadora, cbit lo avisa, y el aviso también aparece al corregir.
 
-### ¿Es compatible con HP Wolf Security y otros antivirus?
+### ¿Es compatible con los antivirus?
 
-En una prueba en un laboratorio con HP Wolf Security, el antivirus no mostró ningún aviso y cbit
-cerró los programas sin problemas. cbit no instala nada, no usa ganchos de teclado y nunca cierra las
-ventanas de los antivirus de la lista anterior. Aun así, se recomienda probarlo con "Solo anotarlos"
+cbit no instala nada, no usa ganchos de teclado ni otras técnicas que los antivirus suelen bloquear,
+y nunca cierra las ventanas de los antivirus de la [lista anterior](#otros-programas). En la prueba
+hecha en un laboratorio universitario, el antivirus no mostró ningún aviso y cbit cerró los
+programas sin problemas. Aun así, se recomienda probarlo con "Solo anotarlos"
 en cada laboratorio nuevo.
