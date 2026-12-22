@@ -799,12 +799,14 @@ mod tests {
         let parent = temp_dir("link-flags");
         let project = create(&parent, "tp1", build::Language::C, "").unwrap();
         let file = Path::new(&project.file);
-        let settings = fs::read_to_string(file).unwrap().replace("\"-g\"]", "\"-g\", \"-fsanitize=address,undefined\"]");
+        // MinGW has no sanitizer runtimes; -static only means something when linking too.
+        let flag = if cfg!(windows) { "-static" } else { "-fsanitize=address,undefined" };
+        let settings = fs::read_to_string(file).unwrap().replace("\"-g\"]", &format!("\"-g\", \"{flag}\"]"));
         fs::write(file, settings).unwrap();
 
         let result = compile(file, false).unwrap();
         let link = result.command.lines().last().unwrap();
-        assert!(link.contains("-fsanitize=address,undefined"), "{link}");
+        assert!(link.contains(flag), "{link}");
         assert!(result.success, "{}", result.output);
         fs::remove_dir_all(parent).unwrap();
     }
@@ -937,7 +939,7 @@ mod tests {
         let after_header = compile(file, false).unwrap();
         assert_eq!(compiled(&after_header), 1);
         assert!(after_header.command.contains("lista.c"));
-        assert!(after_header.command.lines().last().unwrap().contains("-o bin/tp1"));
+        assert!(after_header.command.lines().last().unwrap().replace('\\', "/").contains("-o bin/tp1"));
 
         assert_eq!(compiled(&compile(file, true).unwrap()), 3); // rebuild everything
         fs::remove_dir_all(parent).unwrap();
@@ -1041,7 +1043,7 @@ mod tests {
         let entries: Vec<serde_json::Value> =
             serde_json::from_str(&fs::read_to_string(dir.join("compile_commands.json")).unwrap()).unwrap();
 
-        let files: Vec<&str> = entries.iter().map(|e| e["file"].as_str().unwrap()).collect();
+        let files: Vec<String> = entries.iter().map(|e| e["file"].as_str().unwrap().replace('\\', "/")).collect();
         assert_eq!(files, ["lib/lista.c", "main.c"]);
         let args = entries[1]["arguments"].as_array().unwrap();
         assert!(args.iter().any(|a| a == "-Wall") && args.iter().any(|a| a == "-I."));

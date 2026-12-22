@@ -398,6 +398,7 @@ mod tests {
 
         let (output_sender, output) = mpsc::channel::<Vec<u8>>();
         let (exit_sender, exit) = mpsc::channel();
+        let (ended_sender, ended) = mpsc::channel();
         let callbacks = Callbacks {
             output: move |data: &[u8]| {
                 let _ = output_sender.send(data.to_vec());
@@ -405,7 +406,9 @@ mod tests {
             exit: move |code, _seconds| {
                 let _ = exit_sender.send(code);
             },
-            child_exited: || {},
+            child_exited: move || {
+                let _ = ended_sender.send(());
+            },
         };
         let size = PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 };
         let session = spawn(1, &program.to_string_lossy(), size, callbacks).unwrap();
@@ -420,6 +423,12 @@ mod tests {
         read_until(&mut seen, "Nombre: ");
         send(&session.writer, b"Ana\r").unwrap();
         read_until(&mut seen, "Hola Ana");
+        // As terminal_run does: on Windows the output only ends once the session is let go.
+        ended.recv_timeout(Duration::from_secs(5)).unwrap();
+        if cfg!(windows) {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(session);
+        }
         assert_eq!(exit.recv_timeout(Duration::from_secs(5)).unwrap(), Some(3));
         std::fs::remove_dir_all(dir).unwrap();
     }

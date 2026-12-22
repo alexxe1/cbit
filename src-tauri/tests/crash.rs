@@ -15,7 +15,7 @@ fn a_panic_writes_the_report() {
     let last = std::fs::read_to_string(dir.join("last-crash.txt")).unwrap();
     assert!(last.starts_with(&format!("cbit {} crashed", env!("CARGO_PKG_VERSION"))), "{last}");
     assert!(last.contains("terminal session vanished"));
-    assert!(last.contains("tests/crash.rs"), "says where it happened: {last}");
+    assert!(last.replace('\\', "/").contains("tests/crash.rs"), "says where it happened: {last}");
     let log = std::fs::read_to_string(dir.join("cbit.log")).unwrap();
     assert!(log.contains("terminal session vanished"));
     std::fs::remove_dir_all(dir).unwrap();

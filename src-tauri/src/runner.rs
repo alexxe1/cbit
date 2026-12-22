@@ -387,7 +387,7 @@ fn new_terminal(command_line: &[String]) -> Result<Command, String> {
 }
 
 /// 'it'\''s' : safe inside a POSIX shell script whatever the argument contains.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn shell_quote(arg: &str) -> String {
     format!("'{}'", arg.replace('\'', "'\\''"))
 }
@@ -453,7 +453,8 @@ mod tests {
 
     #[test]
     fn recognizes_the_runner_of_a_program() {
-        let program = std::env::current_exe().unwrap(); // any file that exists will do
+        // Any file that exists will do; find_running hands it over canonical.
+        let program = std::env::current_exe().unwrap().canonicalize().unwrap();
         let args = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
         let path = program.to_string_lossy();
 
@@ -493,6 +494,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn shell_quoting_survives_quotes_and_spaces() {
         assert_eq!(shell_quote("Práctica 2/tp1"), "'Práctica 2/tp1'");
