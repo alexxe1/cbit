@@ -220,6 +220,8 @@ export const es: Translation = {
     installUpdate: "Instalar",
     checkFailed: "No se pudieron buscar actualizaciones. ¿Esta computadora tiene conexión a internet?",
     onlyInApp: "Las actualizaciones se buscan en la app instalada.",
+    updatesPortable: "Esta es la copia portable de cbit: para actualizarla, descarga el .zip nuevo y copia su contenido encima de esta carpeta.",
+    downloadPage: "Descargas",
     updatesFromFlatpak: "Esta copia de cbit se instaló desde Flathub. Las actualizaciones se instalan desde el centro de software o con flatpak update.",
     theme: "Tema",
     language: "Idioma",

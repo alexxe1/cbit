@@ -118,7 +118,7 @@
     else if (last && !(await project.open(last, { quiet: true }))) settings.set("lastProject", null);
     compilers.search(); // not awaited: the wizard and Preferences show them when they arrive
     // A few seconds later, so checking doesn't compete with opening the project.
-    if (settings.values.checkUpdates && !settings.flatpak) setTimeout(() => updates.check({ announce: true }), UPDATE_CHECK_DELAY_MS);
+    if (settings.values.checkUpdates && settings.selfUpdates) setTimeout(() => updates.check({ announce: true }), UPDATE_CHECK_DELAY_MS);
   }
 
   /** Ctrl + wheel zooms the code. A touchpad sends many tiny deltas, so they add up to a step. */

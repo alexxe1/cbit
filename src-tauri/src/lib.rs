@@ -28,6 +28,17 @@ fn flatpak() -> bool {
     is_flatpak()
 }
 
+/// The Windows .zip: no uninstaller next to cbit. The updater would install a copy elsewhere
+/// instead of replacing this one.
+#[tauri::command]
+fn portable() -> bool {
+    cfg!(windows)
+        && std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| !dir.join("uninstall.exe").exists()))
+            .unwrap_or(false)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -119,7 +130,8 @@ pub fn run() {
             exam::exam_suspend,
             exam::delivery::exam_finish,
             exam::delivery::exam_create,
-            flatpak
+            flatpak,
+            portable
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

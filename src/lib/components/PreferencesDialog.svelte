@@ -12,6 +12,7 @@
   import { grading } from "$lib/exam/grading.svelte";
 
   const REPOSITORY = "https://github.com/alexxe1/cbit";
+  const RELEASES = `${REPOSITORY}/releases/latest`;
   import LanguageChoice from "./settings/LanguageChoice.svelte";
   import ThemeChoice from "./settings/ThemeChoice.svelte";
   import FontChoice from "./settings/FontChoice.svelte";
@@ -127,6 +128,11 @@
         <h3>{t.updates}</h3>
         {#if settings.flatpak}
           <p class="hint">{t.updatesFromFlatpak}</p>
+        {:else if settings.portable}
+          <p class="hint">
+            {t.updatesPortable}
+            <button class="link" onclick={() => settings.examLocked || openUrl(RELEASES)}>{t.downloadPage}</button>
+          </p>
         {:else}
           <label class="check">
             <input

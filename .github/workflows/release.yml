@@ -1,6 +1,7 @@
 # Pushing a tag like v0.9.0 builds cbit for Windows (64 and 32-bit, each with its own
 # compiler), Linux and macOS, and attaches everything to a draft GitHub release, with the signed
 # update files and the latest.json that installed copies check for new versions.
+# Windows also gets a portable .zip (cbit and its compiler in one folder).
 # Run by hand on a branch, it only builds: the installers are left as the run's artifacts.
 name: Release
 
@@ -76,6 +77,22 @@ jobs:
           releaseDraft: true
           includeUpdaterJson: true
           args: --target ${{ matrix.target }} --config src-tauri/tauri.updater.conf.json
+      # Runs from any folder, a USB stick or an exam folder: cbit finds its compiler next to it.
+      - name: Portable .zip (Windows)
+        if: matrix.toolchain
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $name = "cbit_${version}_${{ matrix.toolchain }}-portable"
+          $dir = "portable/$name"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item src-tauri/target/${{ matrix.target }}/release/cbit.exe $dir
+          Copy-Item -Recurse src-tauri/toolchain "$dir/toolchain"
+          Copy-Item THIRD_PARTY_NOTICES.md, LICENSE $dir
+          7z a -tzip -mx=7 "portable/$name.zip" "./$dir" | Out-Null
+          if ("${{ github.ref_type }}" -eq "tag") { gh release upload "${{ github.ref_name }}" "portable/$name.zip" --clobber }
       - uses: actions/upload-artifact@v4
         if: github.ref_type != 'tag'
         with:
@@ -85,4 +102,5 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
             src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            portable/*.zip
           if-no-files-found: ignore

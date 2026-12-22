@@ -138,6 +138,8 @@ class SettingsState {
   configFolder = $state<string | null>(null);
   /** Installed from Flathub: Flatpak brings the updates, and there's no terminal window to open. */
   flatpak = $state(false);
+  /** The Windows .zip: a new version is downloaded by hand. */
+  portable = $state(false);
   /** During an exam: programs always run inside cbit, and nothing reaches outside it. */
   examLocked = $state(false);
   private store: Store | null = null;
@@ -145,11 +147,13 @@ class SettingsState {
   /** Loads the saved settings (only inside the app; the browser keeps the defaults). */
   async load() {
     if (isTauri()) {
-      const [flatpak, store] = await Promise.all([
+      const [flatpak, portable, store] = await Promise.all([
         invoke<boolean>("flatpak"),
+        invoke<boolean>("portable"),
         load("settings.json", { autoSave: 300, defaults: {} }),
       ]);
       this.flatpak = flatpak;
+      this.portable = portable;
       this.store = store;
       const saved = new Map(await store.entries());
       for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
@@ -164,6 +168,11 @@ class SettingsState {
 
   private async applyCompiler() {
     if (isTauri()) await invoke("set_compiler", { path: this.values.compiler });
+  }
+
+  /** cbit installs its own updates: not from Flathub nor the portable .zip. */
+  get selfUpdates(): boolean {
+    return !this.flatpak && !this.portable;
   }
 
   /** Where Run starts programs. */
