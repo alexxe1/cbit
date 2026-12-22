@@ -1,9 +1,12 @@
 # Modo examen de cbit: guía para docentes
 
-El modo examen permite tomar un examen de programación en C o C++ con cbit. Durante el examen, el
-alumno solo puede trabajar en el proyecto que preparó el docente y, en Windows, cbit cierra los
-demás programas que se abran. Al terminar, cbit genera un archivo `.zip` con el código del alumno y
-un registro cifrado de lo ocurrido.
+cbit es un entorno para programar en C y C++. Su **modo examen** permite usarlo para tomar exámenes
+en una sala de computadoras: mientras dura el examen, el alumno solo puede trabajar en el proyecto
+que preparó el docente y, en Windows, cbit cierra los demás programas que se abran. Al terminar, el
+alumno entrega un archivo `.zip` con su código y con un registro de lo que pasó durante el examen.
+
+Esta guía explica cómo preparar un examen, cómo se ve desde el lado del alumno y cómo corregir las
+entregas. No hace falta conocer cbit de antemano.
 
 > [!IMPORTANT]
 > El modo examen es experimental: todavía se está probando en laboratorios. Se recomienda hacer
@@ -11,224 +14,374 @@ un registro cifrado de lo ocurrido.
 
 ## Guía rápida
 
-1. **Preparar.** En cbit, Preferencias → Exámenes → Preparar examen. Se elige el proyecto y el
-   horario, y cbit crea un archivo `.cbitexam` y una frase de cinco palabras.
-2. **Copiar.** La carpeta del examen, con cbit portable, se copia a cada computadora.
-3. **Tomar el examen.** El alumno abre cbit, presiona Empezar examen y, al final, Terminar examen.
-   Su entrega queda en un `.zip` en el Escritorio.
-4. **Corregir.** En cbit, Preferencias → Exámenes → Corregir entregas, con el `.cbitexam` original,
-   los `.zip` y la frase.
+1. **Preparar.** En cbit, abrir Preferencias (el engranaje, arriba a la derecha), ir a Exámenes y
+   presionar Preparar examen. cbit crea el archivo del examen y muestra una frase de cinco
+   palabras.
+2. **Copiar.** Copiar la carpeta del examen, junto con cbit, a cada computadora del laboratorio.
+3. **Tomar el examen.** Cada alumno abre cbit, presiona Empezar examen y, al final, Terminar
+   examen. Su entrega queda en un `.zip` en el Escritorio.
+4. **Corregir.** En Preferencias → Exámenes, presionar Corregir entregas y elegir el archivo del
+   examen, los `.zip` de los alumnos y la frase.
 
 > [!IMPORTANT]
-> La frase de cinco palabras debe anotarse. Sin ella no se pueden leer los registros de las
-> entregas, y no hay forma de recuperarla.
-
-> [!TIP]
-> Antes del examen conviene hacer una prueba en una computadora del laboratorio con la opción
-> "Solo anotarlos", que no cierra ningún programa.
+> La frase de cinco palabras debe anotarse en un lugar seguro. Sin ella no se pueden leer los
+> registros de las entregas, y no hay forma de recuperarla.
 
 ## Índice
 
-1. [Antes del examen](#antes-del-examen)
-2. [Preparar el examen](#preparar-el-examen)
-3. [Copiar el examen a las computadoras](#copiar-el-examen-a-las-computadoras)
-4. [Durante el examen](#durante-el-examen)
-5. [Corregir las entregas](#corregir-las-entregas)
-6. [Preguntas frecuentes](#preguntas-frecuentes)
-7. [Anexo A. Otros programas](#anexo-a-otros-programas)
-8. [Anexo B. El archivo .cbitexam](#anexo-b-el-archivo-cbitexam)
-9. [Anexo C. Qué se revisa al corregir](#anexo-c-qué-se-revisa-al-corregir)
-10. [Anexo D. Alcance y límites](#anexo-d-alcance-y-límites)
+1. [Cómo funciona](#1-cómo-funciona)
+2. [Preparar el examen](#2-preparar-el-examen)
+3. [Probar el examen](#3-probar-el-examen)
+4. [Copiar el examen a las computadoras](#4-copiar-el-examen-a-las-computadoras)
+5. [El día del examen](#5-el-día-del-examen)
+6. [Recibir las entregas](#6-recibir-las-entregas)
+7. [Corregir las entregas](#7-corregir-las-entregas)
+8. [Lista de control](#8-lista-de-control)
+9. [Preguntas frecuentes](#9-preguntas-frecuentes)
+10. [Anexo técnico](#anexo-técnico)
 
-## Antes del examen
+## 1. Cómo funciona
 
-- [ ] El proyecto está armado, con la consigna y el material dentro de su carpeta.
-- [ ] El examen está creado y la frase está anotada en un lugar seguro.
-- [ ] Hay una copia del `.cbitexam` guardada fuera de las computadoras del laboratorio.
-- [ ] Se hizo una prueba completa en una computadora del laboratorio.
-- [ ] La fecha y la hora de las computadoras del laboratorio son correctas.
-- [ ] La carpeta del examen está copiada en cada computadora.
-- [ ] Los alumnos saben cómo entregar el `.zip` (campus virtual, memoria USB u otro medio).
+Antes de los pasos concretos, conviene conocer las piezas que intervienen.
 
-## Preparar el examen
+### El archivo del examen
 
-1. Armar el proyecto con el que comienzan los alumnos. Es un proyecto común de cbit, con su archivo
-   `.cbit`. La consigna y el material de consulta pueden ir dentro del proyecto, por ejemplo en una
-   carpeta `material/`: cbit abre los PDF, los archivos Markdown (`.md`) y las imágenes en una
-   pestaña.
-2. En cbit, abrir **Preferencias → Exámenes → Preparar examen…**
-3. Elegir la carpeta del proyecto y completar el título, el día y el horario, el nombre del campo de
-   identificación (por ejemplo "DNI" o "Legajo"), las indicaciones para entregar y si se muestra el
-   código de entrega.
-4. Presionar **Crear examen**. cbit guarda el archivo `<título>.cbitexam` junto a la carpeta del
-   proyecto y muestra la frase, por ejemplo `cobre lápiz ruina trucha vapor`.
-5. Guardar una copia del `.cbitexam`. Al corregir, cada entrega se compara con esa copia.
+Es un archivo con extensión `.cbitexam` que cbit crea al preparar el examen. Contiene el título, el
+horario, el nombre de la carpeta del proyecto y algunas opciones, como qué hacer con los demás
+programas. Cuando cbit encuentra este archivo, en lugar de abrirse normalmente muestra la pantalla de
+inicio del examen.
+
+El docente debe guardar una copia del archivo del examen. Al corregir, cbit compara el que trae cada
+entrega con esa copia para detectar si alguien lo modificó.
+
+### La carpeta del examen
+
+Es lo que se copia a cada computadora. Contiene tres cosas: cbit en su versión portable (que no se
+instala), el archivo del examen y el proyecto con el que empiezan los alumnos. El proyecto puede
+incluir la consigna y material de consulta en PDF, Markdown o imágenes, que el alumno abre dentro de
+cbit.
+
+### La pantalla de inicio
+
+Es lo primero que ve el alumno al abrir cbit. Muestra el título, el horario y lo que va a pasar al
+empezar. El examen comienza recién cuando el alumno presiona **Empezar examen**. Si en cambio
+presiona **Salir**, cbit lo anota en el registro.
+
+### El registro
+
+Desde que el alumno empieza hasta que entrega, cbit anota lo que pasa en un archivo llamado
+`exam.cbitlog`:
+
+- Cuándo empezó y cuándo terminó.
+- Cada compilación, con una copia del código en ese momento.
+- Los programas que cerró (o que habría cerrado).
+- Cada vez que cbit se cerró y se volvió a abrir, y qué archivos cambiaron mientras estaba cerrado.
+
+Cada línea del registro se guarda **cifrada**: el alumno no puede leerla ni modificarla sin que se
+note. Solo puede leerla quien tenga la frase del examen.
+
+### La frase
+
+Al preparar el examen, cbit genera una frase de cinco palabras al azar, por ejemplo
+`cobre lápiz ruina trucha vapor`. Funciona como la llave que abre los registros. cbit no la guarda en
+ningún lugar: si se pierde, los registros de ese examen quedan ilegibles. El docente la escribe solo
+al corregir.
+
+### La entrega
+
+Al presionar **Terminar examen**, el alumno escribe su identificación, apellido y nombre, y cbit
+crea un archivo `.zip` en el Escritorio con el nombre `DNI_Apellido_Nombre.zip`. Contiene el
+proyecto, el archivo del examen y el registro. Cómo llega ese archivo al docente (campus virtual,
+memoria USB u otro medio) lo decide el docente.
+
+### El código de entrega
+
+Al terminar, cbit también muestra un código corto como `N2JB-9ERB-02AB`, que resume todo lo
+entregado. Si el archivo cambia aunque sea en un carácter, el código cambia. Sirve cuando el alumno
+se lleva el archivo y lo entrega más tarde: el docente anota el código al final del examen y, al
+corregir, comprueba que coincida. Si las entregas se suben a un campus virtual que registra la hora
+y no permite reemplazar archivos, el código no es necesario y se puede ocultar.
+
+## 2. Preparar el examen
+
+### Paso 1. Armar el proyecto
+
+El examen parte de un proyecto común de cbit: una carpeta con los archivos de código y un archivo
+`.cbit` con su configuración. Para crear uno, en cbit se usa el botón **Nuevo** (el primero de la
+barra de herramientas) y se elige **Proyecto**.
+
+Dentro de la carpeta del proyecto se pueden agregar la consigna y el material de consulta, por
+ejemplo en una subcarpeta `material/`. Durante el examen, el alumno los abre en una pestaña de cbit,
+sin salir del examen.
+
+### Paso 2. Abrir Preparar examen
+
+Las herramientas para docentes están en **Preferencias**, que se abre con el ícono de engranaje
+arriba a la derecha (o con Ctrl+,). En la sección **Exámenes** se presiona **Preparar examen…**
+
+![La ventana Preparar examen, con todos los campos completos](images/exam/1-preparar.png)
+
+### Paso 3. Completar los datos
+
+| Campo | Para qué sirve |
+|---|---|
+| Carpeta del proyecto | La carpeta del paso 1. Si hay un proyecto abierto, aparece elegida. |
+| Título | El nombre que ve el alumno, por ejemplo "Primer parcial: Pilas". |
+| Día, Empieza, Termina | El horario del examen, en la hora de las computadoras del laboratorio. |
+| Campo de identificación | Qué dato identifica al alumno, por ejemplo "DNI" o "Legajo". |
+| Cómo entregar | La indicación que ve el alumno al terminar, por ejemplo "Sube el archivo .zip al campus de la materia". |
+| Mostrar el código de entrega al terminar | Si el alumno ve el código de entrega. Ver [El código de entrega](#el-código-de-entrega). |
+| Otros programas | "Cerrarlos" para el examen real. "Solo anotarlos (para probar)" no cierra nada y solo anota lo que habría cerrado. Ver el [Anexo A](#anexo-a-otros-programas). |
+
+### Paso 4. Crear el examen y anotar la frase
+
+Al presionar **Crear examen**, cbit guarda el archivo del examen junto a la carpeta del proyecto y
+muestra la frase.
+
+![La ventana Examen listo, con la ubicación del archivo y la frase](images/exam/2-frase.png)
 
 > [!IMPORTANT]
-> cbit no guarda la frase en ningún lugar. Las mayúsculas y los acentos no importan al escribirla.
+> La frase debe anotarse antes de cerrar esta ventana. El botón **Copiar** la copia al
+> portapapeles. Al escribirla después, las mayúsculas y los acentos no importan.
+
+### Paso 5. Guardar una copia del archivo del examen
+
+**Mostrar en la carpeta** abre la carpeta donde quedó el archivo `.cbitexam`. Conviene guardar una
+copia en un lugar al que los alumnos no tengan acceso, por ejemplo en la computadora del docente.
+
+## 3. Probar el examen
+
+Antes del día del examen, conviene probarlo en una computadora del laboratorio, tal como lo haría un
+alumno:
+
+1. Copiar la carpeta del examen a esa computadora (ver la sección siguiente).
+2. Abrir cbit, presionar **Empezar examen**, abrir algún programa, compilar y presionar **Terminar
+   examen**.
+3. Corregir esa entrega de prueba (ver [Corregir las entregas](#7-corregir-las-entregas)) para
+   comprobar que la frase funciona y ver qué programas se cerraron.
 
 > [!TIP]
-> Para probar el examen, se puede abrir el `.cbitexam` con **Abrir** sobre una **copia** de la
-> carpeta. La prueba deja un registro dentro del proyecto, en la carpeta oculta `.cbit-exam`. En la
-> pantalla de inicio, **Salir** vuelve a cbit sin anotar nada.
+> Para la prueba se puede elegir "Solo anotarlos" en Otros programas. Así no se cierra nada y la
+> corrección muestra qué programas se habrían cerrado. Si aparece uno que el laboratorio necesita,
+> conviene saberlo antes del examen.
 
-La opción "Otros programas" define qué hace cbit, en Windows, con los demás programas que se abran.
-Se explica en el [Anexo A](#anexo-a-otros-programas).
+> [!NOTE]
+> La prueba deja un registro dentro del proyecto. Por eso conviene hacerla sobre una copia de la
+> carpeta, y no sobre la que se va a usar en el examen.
 
-## Copiar el examen a las computadoras
+## 4. Copiar el examen a las computadoras
 
-La carpeta que se copia a cada computadora tiene esta forma:
+La carpeta del examen tiene esta forma:
 
 ```
 Examen/
 ├── cbit/                     ← cbit portable (cbit.exe + compilador)
-├── Primer parcial.cbitexam
+├── Primer parcial.cbitexam   ← el archivo del examen
 └── parcial1/                 ← el proyecto
     ├── parcial1.cbit
     └── main.c
 ```
 
-La carpeta `cbit/` sale del archivo `cbit_<versión>_x64-portable.zip` de la
+Para la carpeta `cbit/` se descarga `cbit_<versión>_x64-portable.zip` de la
 [página de descargas](https://github.com/alexxe1/cbit/releases/latest) (`x86` para computadoras de
-32 bits). Se descomprime y se le cambia el nombre a la carpeta. La versión portable incluye su
-propio compilador, así que no hace falta instalar nada en las computadoras del laboratorio.
+32 bits), se descomprime y se le cambia el nombre a la carpeta. La versión portable incluye el
+compilador y no requiere instalación ni permisos de administrador.
+
+Esa carpeta se copia completa a cada computadora, por ejemplo al Escritorio o a una carpeta de
+documentos. Para abrir el examen, el alumno abre `cbit\cbit.exe`: cbit encuentra el archivo del
+examen en la carpeta de arriba.
 
 > [!IMPORTANT]
-> Si la misma computadora se usa en varios turnos, hay que copiar la carpeta de nuevo para cada
-> turno. cbit avisa si el examen ya se terminó en esa computadora, pero no lo bloquea.
+> Si la misma computadora se usa en varios turnos, hay que volver a copiar la carpeta antes de cada
+> turno. Si un alumno abre un examen que ya se terminó en esa computadora, cbit lo avisa, pero no lo
+> impide.
 
 > [!NOTE]
-> El `.cbitexam` también puede ir dentro de la carpeta del proyecto. cbit lo busca en su propia
-> carpeta, en la carpeta superior y en las subcarpetas de esta, y debe encontrar uno solo. Con cbit
-> instalado, el examen también se abre con doble clic sobre el `.cbitexam`, o pasando su ruta como
-> argumento: `cbit.exe "Primer parcial.cbitexam"`.
+> El archivo del examen también puede ir dentro de la carpeta del proyecto. Si cbit está instalado
+> en la computadora, el examen también se abre con doble clic sobre el archivo `.cbitexam`.
 
-Desde una hora antes del inicio hasta el final, y mientras haya un examen empezado y no entregado,
-el proyecto solo se abre como examen, con cualquier cbit. Unos días antes, el docente puede abrir el
-proyecto con normalidad para prepararlo.
+## 5. El día del examen
 
-## Durante el examen
+### La pantalla de inicio
 
-| El alumno | cbit |
+El alumno abre cbit y ve la pantalla de inicio. Antes del horario de inicio, el botón **Empezar
+examen** está en espera.
+
+![La pantalla de inicio del examen, con el horario y lo que pasa al empezar](images/exam/3-inicio.png)
+
+### Durante el examen
+
+Al empezar, cbit vacía el portapapeles y abre el proyecto. El alumno trabaja como en cualquier
+proyecto de cbit: edita, compila, ejecuta su programa en la parte inferior de la ventana y puede usar
+el depurador. Arriba a la derecha aparecen el tiempo restante y el botón **Terminar examen**.
+
+![cbit durante el examen, con el reloj y el botón Terminar examen arriba a la derecha](images/exam/4-examen.png)
+
+| Si el alumno… | cbit… |
 |---|---|
-| Abre cbit antes del horario | Muestra la pantalla de inicio, con el botón en espera. |
-| Presiona **Empezar examen** | Vacía el portapapeles y abre el proyecto. Quita Abrir, los proyectos recientes, los enlaces y las actualizaciones. |
-| Trabaja en el proyecto | Compila, ejecuta en la terminal integrada y depura como siempre. Guarda una copia del código en cada compilación. |
-| Abre otro programa | En Windows, lo cierra, emite un sonido y lo anota. |
-| Cierra cbit o reinicia la computadora | Al volver a abrirlo, ofrece **Continuar examen** y anota qué archivos cambiaron mientras estaba cerrado. |
-| Presiona **Terminar examen** | Pide la identificación, el apellido, el nombre y una nota opcional para el docente, y crea `DNI_Apellido_Nombre.zip` en el Escritorio. |
+| abre otro programa | en Windows, lo cierra, emite un sonido y lo anota en el registro. |
+| intenta abrir un archivo fuera del proyecto | no lo permite: durante el examen faltan Abrir, los proyectos recientes y los enlaces. |
+| cierra cbit o se reinicia la computadora | al volver a abrirlo ofrece **Continuar examen**, y anota qué archivos cambiaron mientras estaba cerrado. |
+| sigue trabajando después de la hora de fin | lo deja seguir. Al corregir se ve cuántos minutos después entregó. |
 
-Un reloj en la parte superior muestra el tiempo restante. Se pone amarillo cuando quedan 15 minutos y
-rojo cuando quedan 5. Al llegar a cero el examen no se cierra: el alumno puede seguir y, al corregir,
-se ve cuántos minutos después de la hora de fin entregó.
+El reloj se pone amarillo cuando quedan 15 minutos y rojo cuando quedan 5. El alumno puede ocultarlo
+con el ícono del ojo.
 
 > [!TIP]
-> Para un alumno que llegó tarde con autorización, después de la hora de fin aparece **Empezar
-> fuera de horario**. Ese alumno tiene la misma duración que el resto, contada desde que empieza, y
-> al corregir figura como "Empezó fuera de horario".
+> Un alumno que llega tarde con autorización puede empezar después de la hora de fin con **Empezar
+> fuera de horario**. Tiene la misma duración que el resto, contada desde que empieza, y al corregir
+> figura como "Empezó fuera de horario".
 
-> [!NOTE]
-> Para evitar entregas accidentales, el botón de entrega debe mantenerse presionado. El `.zip`
-> contiene el proyecto, el `.cbitexam` y el registro `exam.cbitlog`. Si no hay Escritorio, queda en
-> la carpeta del examen.
+### Terminar el examen
 
-### El código de entrega
+Al presionar **Terminar examen**, el alumno completa su identificación, apellido y nombre. Puede
+dejar una nota para el docente, por ejemplo "empecé tarde, con autorización", que se ve al corregir.
+La ventana muestra qué archivos se van a entregar y el resultado de la última compilación.
 
-Al terminar aparece un código como `N2JB-9ERB-02AB`, que resume todo lo entregado. Sirve cuando el
-alumno se lleva el archivo y lo entrega más tarde: el docente anota el código al finalizar el examen
-y, al corregir, comprueba si el archivo cambió. Si la entrega se sube a un campus virtual que
-registra la hora y no permite reemplazar archivos, el código no es necesario y se puede ocultar con
-`show_code = false`.
+![La ventana Terminar examen, con los datos del alumno](images/exam/5-terminar.png)
 
-## Corregir las entregas
+Para evitar entregas por error, el botón **Terminar y entregar** debe mantenerse presionado. Después
+de entregar ya no se puede editar el proyecto. cbit muestra dónde quedó el `.zip`, la indicación de
+"Cómo entregar" y, si se eligió mostrarlo, el código de entrega.
 
-1. En cbit, abrir **Preferencias → Exámenes → Corregir entregas…**
-2. Elegir el `.cbitexam` original. No hace falta tener la carpeta del proyecto al lado.
-3. Elegir los archivos `.zip` de las entregas, o la carpeta que los contiene.
-4. Escribir la frase.
-5. Elegir una carpeta donde descomprimir las entregas.
+## 6. Recibir las entregas
 
-cbit pasa al modo corrección. A la derecha aparece la lista de alumnos, con ✘ en los que conviene
-revisar. Al elegir uno, su proyecto se abre en cbit para leerlo, compilarlo y ejecutarlo, junto con
-su informe, la nota, un comentario y la casilla **Corregido**. Lo que muestra el informe se detalla
-en el [Anexo C](#anexo-c-qué-se-revisa-al-corregir).
+Cada alumno termina con un archivo `DNI_Apellido_Nombre.zip` en el Escritorio de su computadora. La
+forma de recibirlos la elige el docente, y el texto de "Cómo entregar" se la recuerda al alumno.
 
-Todo se guarda automáticamente en un archivo `.cbitgrade` dentro de esa carpeta. Para continuar otro
-día, se usa **Preferencias → Exámenes → Seguir corrigiendo…** o se abre el `.cbitgrade` con Abrir, y
-la frase no se vuelve a pedir. **Exportar a CSV** genera una planilla con la identificación, el
-nombre, la nota y el comentario de cada alumno.
+> [!TIP]
+> Lo más seguro es un medio que registre la hora y no permita reemplazar el archivo, como la tarea
+> de un campus virtual. Si el alumno se lleva el archivo para entregarlo más tarde, conviene anotar
+> su código de entrega antes de que se retire.
 
 > [!IMPORTANT]
-> Si los alumnos entregan por el campus virtual y después defienden el trabajo en la misma
-> computadora, la frase debe escribirse en esa computadora recién cuando **todos** hayan
-> entregado. Si la entrega no es por un campus virtual, conviene corregir en la computadora del
-> docente o anotar antes el código de entrega.
+> Si los alumnos defienden el examen en la misma computadora después de entregar, la frase debe
+> escribirse en esa computadora recién cuando **todos** hayan entregado. Hasta ese momento, conviene
+> corregir en la computadora del docente.
+
+## 7. Corregir las entregas
+
+### Abrir las entregas
+
+1. En **Preferencias → Exámenes**, presionar **Corregir entregas…**
+2. En "Archivo original del examen", elegir la copia del `.cbitexam` que guardó el docente.
+3. En "Entregas", elegir los archivos `.zip` de los alumnos, o la carpeta donde están todos.
+4. Escribir la frase del examen.
+5. Elegir una carpeta vacía donde cbit va a descomprimir las entregas.
+
+cbit descomprime cada entrega en su propia subcarpeta y pasa al **modo corrección**.
+
+### El panel de corrección
+
+A la derecha aparece la lista de alumnos. Al elegir uno, su proyecto se abre en cbit: se puede leer,
+compilar y ejecutar como cualquier otro.
+
+![El modo corrección, con el proyecto del alumno a la izquierda y su informe a la derecha](images/exam/6-correccion.png)
+
+Para cada alumno, el panel muestra:
+
+- Tres comprobaciones con ✓ o ✘: **Archivo del examen** (es igual a la copia del docente),
+  **Registro** (no falta ni se modificó ninguna línea) y **Archivos** (el código es el mismo que
+  tenía al terminar).
+- El código de entrega, a qué hora empezó y terminó, cuántos programas se cerraron y cuántas veces
+  compiló.
+- En rojo, los avisos que conviene mirar, por ejemplo archivos modificados mientras cbit estaba
+  cerrado o una entrega muy posterior a la hora de fin (la lista completa está en el
+  [Anexo C](#anexo-c-qué-se-revisa-al-corregir)).
+- **Ver el registro**, que despliega todo lo anotado durante el examen, con el código de cada
+  compilación.
+- Los campos **Nota** y **Comentario** y la casilla **Corregido**, para el docente.
+
+Los alumnos con algo para revisar aparecen marcados con ✘ en la lista.
+
+### Guardar y continuar otro día
+
+Todo lo que se escribe en el panel se guarda solo, en un archivo `.cbitgrade` dentro de la carpeta
+elegida. Para continuar otro día: **Preferencias → Exámenes → Seguir corrigiendo…**, sin volver a
+escribir la frase. **Exportar a CSV** genera una planilla con la identificación, el nombre, la nota
+y el comentario de cada alumno, que se puede abrir con cualquier programa de hojas de cálculo.
 
 > [!TIP]
 > Compilar y ejecutar el proyecto de un alumno implica ejecutar su programa en la computadora del
-> docente. Ante una entrega sospechosa, conviene leer el código antes.
+> docente. Ante una entrega sospechosa, conviene leer el código antes de ejecutarlo.
 
-## Preguntas frecuentes
+## 8. Lista de control
+
+Antes del día del examen, conviene comprobar cada punto:
+
+- [ ] El proyecto está armado, con la consigna y el material dentro de su carpeta.
+- [ ] El examen está creado y la frase está anotada en un lugar seguro.
+- [ ] Hay una copia del archivo `.cbitexam` fuera de las computadoras del laboratorio.
+- [ ] Se hizo una prueba completa en una computadora del laboratorio y se corrigió esa entrega.
+- [ ] La fecha y la hora de las computadoras del laboratorio son correctas.
+- [ ] La carpeta del examen está copiada en cada computadora.
+- [ ] Los alumnos saben cómo entregar el `.zip`.
+
+## 9. Preguntas frecuentes
 
 ### ¿Hace falta instalar cbit o tener permisos de administrador?
 
-No. La versión portable se ejecuta desde cualquier carpeta, incluida una memoria USB, e incluye el
-compilador y el depurador. No requiere permisos de administrador.
+No. La versión portable funciona desde cualquier carpeta, incluida una memoria USB, e incluye el
+compilador y el depurador.
 
 ### ¿Funciona en Linux y macOS?
 
-El examen funciona, pero el cierre de otros programas solo está disponible en Windows. En Linux y
-macOS, cbit limita al alumno al proyecto del examen y registra las compilaciones y los cierres.
+Sí, pero el cierre de otros programas solo está disponible en Windows. En Linux y macOS, cbit limita
+al alumno al proyecto del examen y lleva el registro igual.
 
 ### ¿cbit bloquea internet?
 
-No. Con la opción "Cerrarlos", cbit cierra las ventanas de los navegadores y de los demás programas
-que se abran, pero no corta la conexión de la computadora.
+No. Cierra las ventanas de los navegadores y de los demás programas que se abran, pero no corta la
+conexión de la computadora.
 
 ### ¿Qué pasa si se corta la luz o se reinicia la computadora?
 
-Al abrir cbit de nuevo, la pantalla de inicio ofrece **Continuar examen** y el trabajo guardado
-sigue en el proyecto. El registro anota la interrupción y los archivos que cambiaron mientras cbit
-estaba cerrado.
+Al abrir cbit de nuevo, la pantalla de inicio ofrece **Continuar examen** y lo guardado sigue en el
+proyecto. El registro anota la interrupción y los archivos que cambiaron mientras cbit estaba
+cerrado.
 
 ### ¿cbit termina el examen al llegar la hora de fin?
 
-No. El reloj llega a cero, pero el alumno puede seguir trabajando y entregar más tarde. Al corregir
-se ve cuántos minutos después de la hora de fin entregó cada alumno, lo que permite otorgar tiempo
-extra y saber quién lo usó.
+No. El reloj llega a cero, pero el alumno puede seguir trabajando. Al corregir se ve cuántos minutos
+después de la hora de fin entregó cada uno, lo que permite dar tiempo extra y saber quién lo usó.
 
 ### ¿Qué pasa si se pierde la frase?
 
-Sin la frase no se puede leer el registro de ninguna entrega de ese examen, y no hay forma de
-recuperarla. El código de los alumnos sigue disponible dentro de cada `.zip`.
+No se pueden leer los registros de ese examen, y no hay forma de recuperarla. El código de los
+alumnos sigue disponible dentro de cada `.zip`.
 
 ### ¿Se pueden cambiar los textos que ve el alumno?
 
-Sí. En el `.cbitexam`, `id_label` define el nombre del campo de identificación y `delivery_note`
-indica cómo entregar el archivo. Ver el [Anexo B](#anexo-b-el-archivo-cbitexam).
-
-### ¿Cómo llegan las entregas al docente?
-
-cbit deja el `.zip` en el Escritorio del alumno. La forma de entrega la define el docente: un campus
-virtual, una memoria USB o una carpeta compartida. Lo recomendable es un medio que registre la hora y
-no permita reemplazar el archivo.
+Sí. El campo de identificación y la indicación de cómo entregar se eligen al preparar el examen. El
+título también.
 
 ### ¿Es compatible con los antivirus?
 
-cbit no instala nada, no usa ganchos de teclado ni otras técnicas que los antivirus suelen bloquear,
-y nunca cierra las ventanas de los antivirus de la lista del [Anexo A](#anexo-a-otros-programas).
-En la prueba hecha en un laboratorio universitario, el antivirus no mostró ningún aviso y cbit cerró
-los programas sin problemas.
+cbit no instala nada ni usa técnicas que los antivirus suelen bloquear, y nunca cierra las ventanas
+de los antivirus más comunes (la lista está en el [Anexo A](#anexo-a-otros-programas)). En la prueba
+hecha en un laboratorio universitario, el antivirus no mostró ningún aviso.
 
-## Anexo A. Otros programas
+### ¿El alumno puede hacer trampa igual?
+
+El modo examen dificulta las trampas y deja constancia de muchas, pero no las impide todas. Por
+ejemplo, no impide que el programa del alumno lea archivos de otras carpetas de la computadora. La
+supervisión en el aula sigue siendo necesaria. El [Anexo D](#anexo-d-alcance-y-límites) detalla qué
+protege y qué no.
+
+## Anexo técnico
+
+Esta parte es para quienes quieran conocer el detalle de cada opción y cómo funciona cbit por dentro.
+No es necesaria para tomar un examen.
+
+### Anexo A. Otros programas
 
 La opción "Otros programas" solo tiene efecto en Windows.
 
 | Valor | Comportamiento |
 |---|---|
 | Cerrarlos (`close`) | Cierra las ventanas de los demás programas como si el alumno presionara la ✕. Si después de 5 segundos el programa sigue con ventanas abiertas, lo cierra a la fuerza. Emite un sonido y lo anota en el registro. |
-| Solo anotarlos (`simulate`) | No cierra nada y anota lo que habría cerrado. Sirve para probar un laboratorio nuevo. |
-| No hacer nada (`off`) | No cierra ni anota. |
+| Solo anotarlos (`simulate`) | No cierra nada y anota lo que habría cerrado. |
+| No hacer nada (`off`) | No cierra ni anota. Solo se puede elegir editando el archivo del examen. |
 
 cbit cierra **ventanas**. Los programas sin ventana, como los servicios o el motor del antivirus, no
 se modifican. Nunca se cierran:
@@ -239,53 +392,45 @@ se modifican. Nunca se cierran:
 - Los avisos y paneles de los antivirus instalados en Archivos de programa: Windows Defender,
   HP Wolf Security (Sure Click), Avast, AVG, Bitdefender, ESET, Kaspersky, Malwarebytes, McAfee,
   Norton, Symantec, Sophos, Trend Micro, Panda, CrowdStrike y SentinelOne.
-- Los programas que inicia cbit: el compilador, el depurador y la consola del programa del alumno.
+- Los programas que inicia cbit: el compilador, el depurador y el programa del alumno.
 
-> [!TIP]
-> Si el laboratorio usa otro programa que no debe cerrarse, conviene hacer antes una prueba con
-> "Solo anotarlos" y revisar esa entrega: lo que aparece como "Se habría cerrado" es lo que cbit
-> cerraría.
+Un programa abierto como administrador no se puede cerrar desde cbit. En ese caso queda anotado como
+"No se pudo cerrar" y se ve al corregir.
 
-> [!NOTE]
-> Un programa abierto como administrador no se puede cerrar desde cbit. En ese caso queda anotado
-> como "No se pudo cerrar" y se ve al corregir.
+### Anexo B. El archivo .cbitexam
 
-## Anexo B. El archivo .cbitexam
-
-El `.cbitexam` es un archivo de texto en formato TOML. Lo crea **Preparar examen**, pero también se
-puede escribir a mano a partir de la plantilla [`exam-template.cbitexam`](exam-template.cbitexam).
+Es un archivo de texto en formato TOML. Se puede abrir con cualquier editor de texto y también
+escribir a mano a partir de la plantilla [`exam-template.cbitexam`](exam-template.cbitexam).
 
 | Campo | Contenido |
 |---|---|
-| `title` | Título del examen, por ejemplo "Primer parcial". |
+| `title` | Título del examen. |
 | `subtitle` | Texto opcional debajo del título, por ejemplo el nombre de la materia. |
-| `start`, `end` | Inicio y fin, en hora local de las computadoras: `"2027-04-20 19:00"`. |
-| `project` | Carpeta del proyecto, junto al `.cbitexam`. |
-| `id_label` | Nombre del campo de identificación ("DNI", "Legajo"). Vacío usa el texto por defecto. |
-| `delivery_note` | Indicaciones para entregar, que el alumno ve al terminar. |
+| `start`, `end` | Inicio y fin, en hora local: `"2027-04-20 19:00"`. |
+| `project` | Nombre de la carpeta del proyecto, junto al archivo. |
+| `id_label` | Nombre del campo de identificación. Vacío usa el texto por defecto. |
+| `delivery_note` | Indicación para entregar. |
 | `show_code` | `true` o `false`: si se muestra el código de entrega. |
-| `watchdog` | Qué hacer con otros programas: `"close"`, `"simulate"` u `"off"` ([Anexo A](#anexo-a-otros-programas)). |
-| `public_key` | Clave pública para cifrar el registro. |
+| `watchdog` | `"close"`, `"simulate"` u `"off"` ([Anexo A](#anexo-a-otros-programas)). |
+| `public_key` | Clave pública con la que se cifra el registro. |
 
-> [!IMPORTANT]
-> La clave pública siempre debe generarla cbit, porque sale de la frase. No se puede elegir una
-> frase propia.
+La clave pública siempre la genera cbit a partir de la frase, así que no se puede elegir una frase
+propia. cbit busca el archivo del examen en su propia carpeta, en la carpeta superior y en las
+subcarpetas de esta, y debe encontrar uno solo. También se le puede pasar la ruta como argumento:
+`cbit.exe "Primer parcial.cbitexam"`.
 
-## Anexo C. Qué se revisa al corregir
+Desde una hora antes del inicio hasta el final, y mientras haya un examen empezado y no entregado,
+el proyecto solo se abre como examen, con cualquier cbit, incluso uno instalado. El registro anota
+qué cbit se usó (versión y ubicación). Días antes, el docente puede abrir el proyecto normalmente
+para prepararlo.
 
-Para cada alumno, el informe indica:
+El registro se guarda en la carpeta oculta `.cbit-exam`, dentro del proyecto. El estado del examen
+(empezado, terminado) se guarda en la carpeta de datos de cbit del usuario, con una copia en
+`.cbit-exam`.
 
-| Comprobación | Significado |
-|---|---|
-| Archivo del examen | El `.cbitexam` de la entrega es igual al original. |
-| Registro | No falta ni se modificó ninguna línea del registro. |
-| Archivos | El código es el mismo que tenía al terminar. |
+### Anexo C. Qué se revisa al corregir
 
-También muestra el código de entrega, la hora de inicio y de fin, cuántos programas se cerraron y
-cuántas veces compiló. Al desplegar el informe aparece el registro completo, con el código de cada
-compilación.
-
-Debajo, en rojo, aparecen los avisos:
+Además de las tres comprobaciones, el informe puede mostrar estos avisos:
 
 - Archivos modificados mientras cbit estaba cerrado. **Ver los cambios** muestra las líneas
   agregadas y quitadas.
@@ -295,32 +440,46 @@ Debajo, en rojo, aparecen los avisos:
 - Los minutos transcurridos después de la hora de fin.
 - Un `.zip` que se descomprimió y se volvió a armar.
 - Un nombre de archivo que no coincide con los datos escritos al terminar.
-- Más de un cbit usado en el mismo examen (el registro anota la versión y la ubicación de cada uno).
+- Más de un cbit usado en el mismo examen.
 
 Las líneas de un alumno anterior en la misma computadora aparecen atenuadas. Una entrega agregada
 por error se puede **excluir**: queda tachada, no se cuenta ni se exporta, y sus archivos siguen en
 el disco.
 
-## Anexo D. Alcance y límites
+### Anexo D. Alcance y límites
 
 cbit se ejecuta en la computadora del alumno y su código es abierto, por lo que nada de lo que
 guarda en esa computadora puede considerarse secreto. Con esa limitación, el modo examen permite:
 
-- Mantener al alumno dentro del proyecto y cerrar los programas que abra, sin entrar en conflicto
-  con el antivirus de la computadora.
-- Dejar constancia de lo que pasó durante el examen: programas cerrados, compilaciones con una copia
-  del código, cierres y reaperturas de cbit y archivos modificados mientras cbit estaba cerrado.
+- Mantener al alumno dentro del proyecto y cerrar los programas que abra.
+- Dejar constancia de lo que pasó durante el examen.
 - Comprobar que la entrega no se modificó **después** de terminar el examen.
 
 Por sí solo no prueba que nada se haya modificado **durante** el examen. Las referencias que no se
-pueden falsificar están fuera de la computadora del alumno: la copia original del `.cbitexam`, el
-horario del examen, la hora en que la entrega llegó al campus virtual y la supervisión en el aula.
+pueden falsificar están fuera de la computadora del alumno: la copia del archivo del examen que
+guarda el docente, el horario, la hora en que la entrega llegó al campus virtual y la supervisión en
+el aula.
 
 Límites conocidos:
 
 - El cierre de otros programas solo funciona en Windows.
-- Una persona con la clave pública y tiempo suficiente puede fabricar un registro falso completo
-  antes de entregar. Borrar o editar líneas del registro, en cambio, queda a la vista.
+- Una persona con conocimientos de programación, la clave pública y tiempo suficiente puede fabricar
+  un registro falso completo antes de entregar. Borrar o editar líneas sueltas, en cambio, queda a la
+  vista.
 - Sin permisos de administrador no es posible impedir ni registrar que el programa del alumno lea
   archivos fuera de la carpeta (por ejemplo, con `fopen`). Las copias del código que se guardan en
   cada compilación permanecen en el registro aunque el alumno borre ese código después.
+
+### Anexo E. Cómo se protege el registro
+
+- **La frase y las claves.** La frase se elige al azar de una lista de 2048 palabras (las listas
+  BIP-39, en el idioma de la interfaz). Con Argon2id se obtiene de ella un par de claves X25519. Solo
+  la clave pública va en el archivo del examen. La privada no se guarda: se vuelve a calcular a
+  partir de la frase al corregir.
+- **Las líneas del registro.** Cada línea se cifra como una "caja sellada" (`crypto_box`) para la
+  clave pública, con una clave descartable por línea. Ni el propio cbit del alumno puede leer lo que
+  ya escribió.
+- **La cadena.** Cada línea incluye la huella (SHA-256) de la anterior, así que quitar, cambiar o
+  reordenar una línea rompe la cadena y se ve al corregir.
+- **El código de entrega.** Son 60 bits de la huella SHA-256 de todo lo entregado, escritos en 12
+  caracteres.
