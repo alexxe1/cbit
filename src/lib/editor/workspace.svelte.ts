@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
 import { pickSavePath } from "$lib/fileDialogs";
 import { redo, undo } from "@codemirror/commands";
-import { EditorState, type Text, type TransactionSpec } from "@codemirror/state";
+import { EditorState, type StateEffect, type Text, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { format, i18n } from "$lib/i18n/i18n.svelte";
 import { cursor } from "./cursor.svelte";
@@ -46,6 +46,8 @@ type TextFile = { contents: string; encoding: Encoding; crlf: boolean };
 type Session = {
   state: EditorState;
   saved: Text; // contents at the last save, to tell whether the document is dirty
+  /** Where it was scrolled to when another tab took the editor. */
+  scroll?: StateEffect<unknown>;
 };
 
 /** True if `path` is `dir` itself or anything inside it. */
@@ -422,6 +424,10 @@ class Workspace {
     this.storeActiveState();
     this.activeId = id;
     this.view.setState(session.state);
+    // The editor keeps the previous tab's scroll otherwise: a new one starts at its cursor.
+    this.view.dispatch({
+      effects: session.scroll ?? EditorView.scrollIntoView(session.state.selection.main.head, { y: "start" }),
+    });
     this.syncCursor(session.state);
     // Wait for Svelte to show the editor: a hidden element can't take focus.
     if (focus) tick().then(() => this.view?.focus());
@@ -505,7 +511,9 @@ class Workspace {
   private storeActiveState() {
     if (this.activeId === null || !this.view) return;
     const session = this.sessions.get(this.activeId);
-    if (session) session.state = this.view.state;
+    if (!session) return;
+    session.state = this.view.state;
+    session.scroll = this.view.scrollSnapshot();
   }
 
   private syncCursor(state: EditorState) {

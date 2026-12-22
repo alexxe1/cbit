@@ -63,7 +63,7 @@
         <ul>
           {#if info.closesPrograms}<li>{t.closesPrograms}</li>{/if}
           <li>{t.onlyFolder}</li>
-          <li>{t.logged}</li>
+          <li>{info.closesPrograms ? t.logged : t.loggedNoClose}</li>
           <li>{t.toFinish}</li>
         </ul>
       </div>

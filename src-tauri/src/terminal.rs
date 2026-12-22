@@ -314,6 +314,7 @@ pub async fn terminal_resume(state: State<'_, TerminalState>) -> Result<(), Stri
     {
         let paused = current(&state).as_mut().and_then(|session| session.paused.take());
         if let Some(process) = paused {
+            crate::debugger::trace("program resumed");
             process.resume().map_err(|e| e.to_string())?;
         }
     }

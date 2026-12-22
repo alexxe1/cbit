@@ -53,12 +53,18 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
     const param = /^- `(.+)`$/.exec(line);
     const provided = /^provided by (`.+`)$/.exec(line);
     const type = /^Type: (`.+`)$/.exec(line);
+    const size = /^Size: (.+)$/.exec(line);
+    const scope = /^\/\/ In (.+)$/.exec(line);
     if (title) {
       out.push(`### ${kinds[title[1]] ?? title[1]} \`${title[2]}\`` + breakAfter);
     } else if (provided) {
       out.push(`${labels.providedBy} ${provided[1]}` + breakAfter);
     } else if (type) {
       out.push(`${labels.type}: ${type[1]}` + breakAfter);
+    } else if (size) {
+      out.push(`${labels.size}: ${size[1]}` + breakAfter);
+    } else if (scope) {
+      out.push(`// ${labels.inScope} ${scope[1]}` + breakAfter);
     } else if (line === "Parameters:") {
       out.push(`**${labels.parameters}**` + breakAfter);
     } else if (returnType) {

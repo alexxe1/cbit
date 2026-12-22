@@ -56,6 +56,7 @@ pub fn run() {
             debugger::debugger_available,
             debugger::debug_start,
             debugger::debug_send,
+            debugger::debug_trace,
             debugger::debug_stop,
             files::read_text_file,
             files::read_binary_file,

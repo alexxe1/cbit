@@ -30,8 +30,10 @@
     [
       started ? format(t.started, { time: clock(started) }) : "",
       finished ? format(t.finished, { time: clock(finished.time) }) : t.notFinished,
-      format(t.closedCount, { count: count(d, "closed") }),
-      count(d, "would_close") ? format(t.wouldCloseCount, { count: count(d, "would_close") }) : "",
+      // A simulated exam closes nothing: only what it would have closed.
+      count(d, "would_close") && !count(d, "closed")
+        ? format(t.wouldCloseCount, { count: count(d, "would_close") })
+        : format(t.closedCount, { count: count(d, "closed") }),
       format(t.buildCount, { count: count(d, "build") }),
     ]
       .filter(Boolean)

@@ -236,6 +236,26 @@ struct Session {
     pending: Pending,
 }
 
+/// With `CBIT_GDB_TRACE` set to a file, everything said to and by gdb goes there with the time:
+/// for timing problems seen only on some computers.
+pub fn trace(text: &str) {
+    static FILE: std::sync::OnceLock<Option<Mutex<std::fs::File>>> = std::sync::OnceLock::new();
+    let file = FILE.get_or_init(|| {
+        let path = std::env::var_os("CBIT_GDB_TRACE")?;
+        std::fs::OpenOptions::new().create(true).append(true).open(path).ok().map(Mutex::new)
+    });
+    if let Some(file) = file {
+        let time = chrono::Local::now().format("%H:%M:%S%.3f");
+        let _ = writeln!(file.lock().unwrap_or_else(PoisonError::into_inner), "{time} {}", text.trim_end());
+    }
+}
+
+/// What the debugger panel decided, next to gdb's lines in the trace.
+#[tauri::command]
+pub fn debug_trace(text: String) {
+    trace(&format!("# {text}"));
+}
+
 impl Session {
     /// Starts gdb. Replies go back to whoever sent the command; everything else to `on_record`.
     fn start<R, E>(id: u64, gdb: &Path, dir: Option<&Path>, mut on_record: R, on_exit: E) -> Result<Session, String>
@@ -270,7 +290,9 @@ impl Session {
                     Ok(0) | Err(_) => break,
                     Ok(_) => {}
                 }
-                let Some(record) = parse_line(&String::from_utf8_lossy(&line)) else { continue };
+                let text = String::from_utf8_lossy(&line);
+                trace(&format!("< {text}"));
+                let Some(record) = parse_line(&text) else { continue };
                 let waiting = match (record.kind, record.token) {
                     (Kind::Result, Some(token)) => lock(&replies).remove(&token),
                     _ => None,
@@ -297,6 +319,7 @@ impl Session {
         let (sender, receiver) = mpsc::channel();
         lock(&self.pending).insert(token, sender);
         let line = format!("{token}{}\n", command.trim());
+        trace(&format!("> {line}"));
         if let Err(error) = self.stdin.write_all(line.as_bytes()).and_then(|()| self.stdin.flush()) {
             lock(&self.pending).remove(&token);
             return Err(error.to_string());

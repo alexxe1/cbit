@@ -151,6 +151,11 @@ class Debugger {
     return reply;
   }
 
+  /** Only does something with CBIT_GDB_TRACE set (see debugger.rs). */
+  private trace(text: string) {
+    invoke("debug_trace", { text }).catch(() => {});
+  }
+
   /** For commands whose failure only means there's nothing to show. */
   private async trySend(command: string): Promise<MiRecord | null> {
     try {
@@ -210,10 +215,12 @@ class Debugger {
           setTimeout(() => resolve(false), 1500);
         });
         await this.send("-exec-continue");
-        await drained;
+        const came = await drained;
         this.drained = null;
+        this.trace(`attach stop ${came ? "came" : "not yet"}, trapped ${this.trapped}`);
         await terminal.resumeDebugged();
         this.attaching = false;
+        this.trace(`resumed, trapped ${this.trapped}`);
         if (this.trapped) await this.send("-exec-continue");
         this.trapped = false;
       } else {
@@ -382,6 +389,7 @@ class Debugger {
       await this.stop();
       return;
     }
+    this.trace(`stopped ${reason} ${results["signal-name"] ?? ""} attaching ${this.attaching}`);
     if (this.attaching) {
       if (results["signal-name"] === "SIGTRAP") {
         this.trapped = true;
