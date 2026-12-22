@@ -79,6 +79,8 @@ pub fn fold_accent(c: char) -> char {
 fn normalize(passphrase: &str) -> String {
     let folded: String = passphrase
         .chars()
+        // An accent typed or pasted as a separate mark (é as e + ´) is dropped, not a separator.
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
         .map(|c| fold_accent(c).to_ascii_lowercase())
         .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
         .collect();
@@ -121,6 +123,23 @@ pub fn seal(key: &PublicKey, plaintext: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every listed word, typed without accents or with them as separate marks, gives the same key.
+    #[test]
+    fn every_listed_word_can_be_typed_without_accents() {
+        let marks = |c: char| match c {
+            'á' | 'é' | 'í' | 'ó' | 'ú' => vec![fold_accent(c), '\u{301}'],
+            'ñ' => vec!['n', '\u{303}'],
+            c => vec![c],
+        };
+        for word in SPANISH.lines().chain(ENGLISH.lines()) {
+            let plain: String = word.chars().map(fold_accent).collect();
+            let separate: String = word.chars().flat_map(marks).collect();
+            assert_eq!(normalize(word), normalize(&plain), "{word}");
+            assert_eq!(normalize(word), normalize(&separate), "{word}");
+            assert!(!normalize(word).contains(' '), "{word}");
+        }
+    }
 
     #[test]
     fn passphrases_are_five_words_from_the_list() {

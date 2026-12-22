@@ -34,6 +34,7 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
     struct: labels.struct,
     "type-alias": labels.typeAlias,
     "string-literal": labels.stringLiteral,
+    expression: labels.expression,
   };
 
   const out: string[] = [];
@@ -49,13 +50,14 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
       continue;
     }
 
-    // Some have no name: "### string-literal".
-    const title = /^### (\S+)(?: `(.+)`)?$/.exec(line);
+    // Some have no name, and clangd quotes the kind instead: "### `string-literal`".
+    const title = /^### `?([^\s`]+)`?(?: `(.+)`)?$/.exec(line);
     const returnType = /^→ `(.+)`$/.exec(line);
     const param = /^- `(.+)`$/.exec(line);
     const provided = /^provided by (`.+`)$/.exec(line);
     const type = /^Type: (`.+`)$/.exec(line);
     const size = /^Size: (.+)$/.exec(line);
+    const value = /^Value = (.+)$/.exec(line);
     const scope = /^\/\/ In (.+)$/.exec(line);
     if (title) {
       const name = title[2] === undefined ? "" : ` \`${title[2]}\``;
@@ -66,6 +68,8 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
       out.push(`${labels.type}: ${type[1]}` + breakAfter);
     } else if (size) {
       out.push(`${labels.size}: ${size[1]}` + breakAfter);
+    } else if (value) {
+      out.push(`${labels.value} = ${value[1]}` + breakAfter);
     } else if (scope) {
       out.push(`// ${labels.inScope} ${scope[1]}` + breakAfter);
     } else if (line === "Parameters:") {

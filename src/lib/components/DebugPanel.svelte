@@ -36,7 +36,9 @@
 
   <h2>{t.watches}</h2>
   <div class="section watches">
-    <DebugVariables variables={watches} onremove={(watch) => debug.removeWatch(watch.name)} />
+    <div class="watch-list">
+      <DebugVariables variables={watches} onremove={(watch) => debug.removeWatch(watch.name)} />
+    </div>
     <input
       class="add"
       type="text"
@@ -122,12 +124,22 @@
     list-style: none;
   }
 
+  /* The list scrolls; the field to add one stays in view below it. */
   .watches {
+    display: flex;
     flex: 0 1 auto;
+    flex-direction: column;
     max-height: 35%;
+    overflow: hidden;
+  }
+
+  .watch-list {
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .add {
+    flex-shrink: 0;
     width: calc(100% - 8px);
     margin: 4px 4px 0;
     padding: 2px 6px;

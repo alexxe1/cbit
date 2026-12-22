@@ -110,7 +110,9 @@
   {#if created}
     <h2 id="exam-prepare-title">{t.passphraseTitle}</h2>
     <p class="label">{t.savedAt}</p>
-    <p class="mono path">{created.path}</p>
+    <p class="mono path">
+      {#each created.path.split(/(?<=[\\/])/) as part, i (i)}{part}<wbr />{/each}
+    </p>
     <p class="label">{t.passphrase}</p>
     <div class="row passphrase-row">
       <p class="passphrase">{created.passphrase}</p>
@@ -276,9 +278,10 @@
     font-family: var(--font-mono);
   }
 
+  /* Lines break after a folder separator (<wbr>), not inside a name. */
   .path {
     margin: 0 0 12px;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .row .path.muted,

@@ -26,15 +26,16 @@
   const note = $derived(studentNote(d));
   const alertList = $derived(alerts(d, end));
   const changes = $derived(changesWhileClosed(d));
+  const counted = (n: number, one: string, many: string) => (n === 1 ? one : format(many, { count: n }));
   const facts = $derived(
     [
       started ? format(t.started, { time: clock(started) }) : "",
       finished ? format(t.finished, { time: clock(finished.time) }) : t.notFinished,
       // A simulated exam closes nothing: only what it would have closed.
       count(d, "would_close") && !count(d, "closed")
-        ? format(t.wouldCloseCount, { count: count(d, "would_close") })
-        : format(t.closedCount, { count: count(d, "closed") }),
-      format(t.buildCount, { count: count(d, "build") }),
+        ? counted(count(d, "would_close"), t.wouldCloseOne, t.wouldCloseCount)
+        : counted(count(d, "closed"), t.closedOne, t.closedCount),
+      counted(count(d, "build"), t.buildOne, t.buildCount),
     ]
       .filter(Boolean)
       .join(", "),

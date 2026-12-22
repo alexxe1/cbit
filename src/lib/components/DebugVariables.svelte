@@ -149,9 +149,11 @@
     white-space: nowrap;
   }
 
+  /* The reason is worth reading whole. */
   .value.error {
     font-family: inherit;
     color: var(--error);
+    white-space: normal;
   }
 
   /* What the last step changed: the one thing to look at. */
