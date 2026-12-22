@@ -33,6 +33,7 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
     macro: labels.macro,
     struct: labels.struct,
     "type-alias": labels.typeAlias,
+    "string-literal": labels.stringLiteral,
   };
 
   const out: string[] = [];

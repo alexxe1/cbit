@@ -156,6 +156,12 @@ class IntegratedTerminal {
     await invoke("terminal_stop");
   }
 
+  /** Another project: its program stops and its output goes. */
+  async forget() {
+    await this.stop();
+    this.term?.reset();
+  }
+
   async stop() {
     if (!this.running) return;
     this.stopped = true;

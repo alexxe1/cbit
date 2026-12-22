@@ -610,4 +610,122 @@ mod tests {
         session.close();
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    /// What Debug does in the Terminal tab on Windows: the program starts paused in cbit's console,
+    /// gdb attaches, and only then does it run. It used to hang now and then on slow computers.
+    /// `CBIT_ATTACH_ROUNDS` repeats it, to catch that.
+    #[cfg(windows)]
+    #[test]
+    fn an_attached_program_runs_and_reads_its_console() {
+        use crate::build::tests::{has_gcc, temp_dir};
+        use crate::conpty::{PseudoConsole, quoted};
+        use portable_pty::{MasterPty, PtySize};
+        use std::io::Read;
+        let Some(gdb) = crate::toolchain::debugger_path() else { return };
+        if !has_gcc() {
+            return;
+        }
+        let dir = temp_dir("gdb-attach");
+        let source = dir.join("hola.c");
+        std::fs::write(
+            &source,
+            "#include <stdio.h>\nint main(void) { char n[32]; printf(\"Nombre: \"); scanf(\"%31s\", n); printf(\"Hola %s\\n\", n); return 0; }\n",
+        )
+        .unwrap();
+        let program = dir.join("hola.exe");
+        let built = std::process::Command::new("gcc").arg("-g").arg(&source).arg("-o").arg(&program).status();
+        assert!(built.unwrap().success());
+
+        let rounds: usize = std::env::var("CBIT_ATTACH_ROUNDS").ok().and_then(|n| n.parse().ok()).unwrap_or(2);
+        for round in 1..=rounds {
+            let console = PseudoConsole::new(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }).unwrap();
+            let mut reader = console.try_clone_reader().unwrap();
+            let writer = Arc::new(Mutex::new(console.take_writer().unwrap()));
+            let answers = Arc::clone(&writer);
+            let (output_sender, output) = mpsc::channel::<String>();
+            std::thread::spawn(move || {
+                let mut buffer = [0u8; 1024];
+                while let Ok(read @ 1..) = reader.read(&mut buffer) {
+                    let text = String::from_utf8_lossy(&buffer[..read]).into_owned();
+                    // The console waits for an answer to where its cursor is before anything runs.
+                    if text.contains("\x1b[6n") {
+                        let _ = lock(&answers).write_all(b"\x1b[1;1R");
+                    }
+                    let _ = output_sender.send(text);
+                }
+            });
+            let process = console.spawn(&quoted(&program), Some(&dir), None, true).unwrap();
+            // If this round hangs, the program must die before the console closes: on Windows 10
+            // closing a console waits for its programs.
+            struct KillOnFailure(u32);
+            impl Drop for KillOnFailure {
+                fn drop(&mut self) {
+                    if std::thread::panicking() {
+                        let pid = self.0.to_string();
+                        let _ = std::process::Command::new("taskkill").args(["/F", "/T", "/PID", &pid]).output();
+                    }
+                }
+            }
+            let _guard = KillOnFailure(process.pid);
+
+            let (events, received) = mpsc::channel();
+            let mut session = Session::start(
+                round as u64,
+                &gdb,
+                Some(&dir),
+                move |record| {
+                    let _ = events.send(record);
+                },
+                || {},
+            )
+            .unwrap();
+            let mut ask = |command: &str| wait_reply(&session.request(command).unwrap()).unwrap();
+            assert_eq!(ask("-gdb-set mi-async off").class, "done");
+            assert_eq!(ask(&format!("-file-exec-and-symbols \"{}\"", program.display().to_string().replace('\\', "/"))).class, "done");
+            assert_eq!(ask(&format!("-target-attach {}", process.pid)).class, "done");
+            assert_eq!(ask("-exec-continue").class, "running");
+            process.resume().unwrap();
+
+            // The console redraws as it likes ("H\x1b[10X...ola"): only the text counts.
+            let plain = |text: &str| {
+                let mut out = String::new();
+                let mut chars = text.chars();
+                while let Some(c) = chars.next() {
+                    if c != '\x1b' {
+                        out.push(c);
+                        continue;
+                    }
+                    match chars.next() {
+                        Some('[') => while chars.next().is_some_and(|c| !c.is_ascii_alphabetic()) {},
+                        Some(']') => while chars.next().is_some_and(|c| c != '\x07') {},
+                        _ => {}
+                    }
+                }
+                out
+            };
+            let mut seen = String::new();
+            let mut read_until = |text: &str| {
+                while !plain(&seen).contains(text) {
+                    match output.recv_timeout(Duration::from_secs(10)) {
+                        Ok(chunk) => seen.push_str(&chunk),
+                        Err(_) => panic!("round {round}: stuck before {text:?}, output so far {seen:?}"),
+                    }
+                }
+            };
+            read_until("Nombre: ");
+            lock(&writer).write_all(b"Ana\r").unwrap();
+            read_until("Hola Ana");
+            // The attach stop came this way too, earlier.
+            let exited = loop {
+                let record = received.recv_timeout(Duration::from_secs(10)).expect("gdb didn't see the end");
+                if record.kind == Kind::Exec && record.class == "stopped" && record.results.get("reason").is_some() {
+                    break record;
+                }
+            };
+            assert_eq!(exited.results["reason"], "exited-normally", "round {round}");
+            session.close();
+            drop(console);
+        }
+        let _ = std::fs::remove_dir_all(dir); // gdb may hold the program open a moment longer
+    }
 }

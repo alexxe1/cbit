@@ -124,6 +124,7 @@ class Debugger {
     project.onUnload = async () => {
       await this.stop();
       build.forget();
+      await terminal.forget();
     };
     project.onRemoved = async (path) => {
       const paused = this.frames[this.selectedFrame]?.path ?? null;
@@ -212,7 +213,9 @@ class Debugger {
         this.trapped = false; // the stop from attaching itself isn't the one
         const drained = new Promise<boolean>((resolve) => {
           this.drained = () => resolve(true);
-          setTimeout(() => resolve(false), 1500);
+          // It never came on a real Windows 10 (gdb takes it itself); if it does, late, it's
+          // still continued (`trapped`, or the attached SIGTRAP case in stopped()).
+          setTimeout(() => resolve(false), 300);
         });
         await this.send("-exec-continue");
         const came = await drained;

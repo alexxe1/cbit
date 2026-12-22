@@ -4,6 +4,11 @@
 //! give it a console window of its own. So cbit starts the program here, paused, gdb attaches to
 //! it, and only then does it run. portable-pty can't start a program paused, hence this module;
 //! it implements portable-pty's traits so the terminal code treats both alike.
+//!
+//! "Paused" means at the program's entry point, with Windows' own start-up done. A program merely
+//! created suspended hasn't loaded its DLLs yet: that happens when gdb's attach thread first runs,
+//! and the loader's own threads, born in the middle of the attach, left gdb waiting forever on
+//! slow computers.
 
 use portable_pty::{ChildKiller, MasterPty, PtySize};
 use std::ffi::{OsStr, OsString, c_void};
@@ -14,7 +19,19 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::ptr;
 use std::sync::{Arc, Mutex};
-use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE, S_OK};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, DBG_CONTINUE, DBG_EXCEPTION_NOT_HANDLED, EXCEPTION_BREAKPOINT, HANDLE, INVALID_HANDLE_VALUE, S_OK,
+};
+#[cfg(target_arch = "x86_64")]
+use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT_CONTROL_AMD64;
+#[cfg(target_arch = "x86")]
+use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT_CONTROL_X86;
+use windows_sys::Win32::System::Diagnostics::Debug::{
+    CONTEXT, CREATE_PROCESS_DEBUG_EVENT, ContinueDebugEvent, DEBUG_EVENT, DebugActiveProcessStop,
+    DebugSetProcessKillOnExit, EXCEPTION_DEBUG_EVENT, EXIT_PROCESS_DEBUG_EVENT, FlushInstructionCache,
+    GetThreadContext, LOAD_DLL_DEBUG_EVENT, ReadProcessMemory, SetThreadContext, WaitForDebugEvent,
+    WriteProcessMemory,
+};
 use windows_sys::Win32::System::Console::{COORD, ClosePseudoConsole, CreatePseudoConsole, HPCON, ResizePseudoConsole};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -22,9 +39,10 @@ use windows_sys::Win32::System::JobObjects::{
 };
 use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Threading::{
-    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
+    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DEBUG_ONLY_THIS_PROCESS, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
     PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    SuspendThread,
     UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
@@ -134,7 +152,7 @@ impl PseudoConsole {
         let dir = dir.map(|dir| wide(dir.as_os_str()));
         let mut flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
         if paused {
-            flags |= CREATE_SUSPENDED;
+            flags |= DEBUG_ONLY_THIS_PROCESS;
         }
         // SAFETY: every pointer is valid for the call; PROCESS_INFORMATION is filled in on success.
         let mut info: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
@@ -159,8 +177,90 @@ impl PseudoConsole {
         let (process, thread) =
             unsafe { (OwnedHandle::from_raw_handle(info.hProcess), OwnedHandle::from_raw_handle(info.hThread)) };
         let job = kill_with_job(&process)?;
+        if paused {
+            stop_at_entry(&process, &thread, info.dwProcessId)?;
+        }
         Ok(Process { pid: info.dwProcessId, process, thread, job: Arc::new(job) })
     }
+}
+
+/// Debugs the program just created until its entry point, leaves its main thread suspended there,
+/// and lets it go, for gdb to attach. Must run on the thread that created it.
+fn stop_at_entry(process: &OwnedHandle, thread: &OwnedHandle, pid: u32) -> io::Result<()> {
+    let process = process.as_raw_handle() as HANDLE;
+    let gone = || io::Error::other("the program ended before it started");
+    let mut entry = 0usize;
+    let mut original = 0u8;
+    // SAFETY: plain debugging calls on a process this thread created as its debugger; every
+    // buffer passed is as long as the size given, and file handles from events are closed once.
+    unsafe {
+        DebugSetProcessKillOnExit(0);
+        let mut event: DEBUG_EVENT = std::mem::zeroed();
+        loop {
+            check(WaitForDebugEvent(&mut event, 20_000))?;
+            let mut status = DBG_CONTINUE;
+            match event.dwDebugEventCode {
+                CREATE_PROCESS_DEBUG_EVENT => {
+                    let info = event.u.CreateProcessInfo;
+                    if !info.hFile.is_null() {
+                        CloseHandle(info.hFile);
+                    }
+                    entry = info.lpStartAddress.map_or(0, |start| start as usize);
+                    let int3 = 0xCCu8;
+                    check(ReadProcessMemory(process, entry as *const c_void, (&raw mut original).cast(), 1, ptr::null_mut()))?;
+                    check(WriteProcessMemory(process, entry as *const c_void, (&raw const int3).cast(), 1, ptr::null_mut()))?;
+                    FlushInstructionCache(process, entry as *const c_void, 1);
+                }
+                LOAD_DLL_DEBUG_EVENT => {
+                    let file = event.u.LoadDll.hFile;
+                    if !file.is_null() {
+                        CloseHandle(file);
+                    }
+                }
+                EXIT_PROCESS_DEBUG_EVENT => {
+                    ContinueDebugEvent(event.dwProcessId, event.dwThreadId, DBG_CONTINUE);
+                    return Err(gone());
+                }
+                EXCEPTION_DEBUG_EVENT => {
+                    let record = event.u.Exception.ExceptionRecord;
+                    let at_entry = record.ExceptionCode == EXCEPTION_BREAKPOINT && record.ExceptionAddress as usize == entry;
+                    if at_entry {
+                        break;
+                    }
+                    // Windows' own breakpoint at start-up is expected; anything else is the program's.
+                    if record.ExceptionCode != EXCEPTION_BREAKPOINT {
+                        status = DBG_EXCEPTION_NOT_HANDLED;
+                    }
+                }
+                _ => {}
+            }
+            check(ContinueDebugEvent(event.dwProcessId, event.dwThreadId, status))?;
+        }
+        // At the entry point: put the instruction back, step back onto it, and hold the thread.
+        check(WriteProcessMemory(process, entry as *const c_void, (&raw const original).cast(), 1, ptr::null_mut()))?;
+        FlushInstructionCache(process, entry as *const c_void, 1);
+        let thread = thread.as_raw_handle() as HANDLE;
+        let mut context: CONTEXT = std::mem::zeroed();
+        #[cfg(target_arch = "x86_64")]
+        {
+            context.ContextFlags = CONTEXT_CONTROL_AMD64;
+            check(GetThreadContext(thread, &mut context))?;
+            context.Rip = entry as u64;
+        }
+        #[cfg(target_arch = "x86")]
+        {
+            context.ContextFlags = CONTEXT_CONTROL_X86;
+            check(GetThreadContext(thread, &mut context))?;
+            context.Eip = entry as u32;
+        }
+        check(SetThreadContext(thread, &context))?;
+        if SuspendThread(thread) == u32::MAX {
+            return Err(io::Error::last_os_error());
+        }
+        check(ContinueDebugEvent(event.dwProcessId, event.dwThreadId, DBG_CONTINUE))?;
+        check(DebugActiveProcessStop(pid))?;
+    }
+    Ok(())
 }
 
 /// The program and anything it starts end when the job's last handle closes, so stopping the
