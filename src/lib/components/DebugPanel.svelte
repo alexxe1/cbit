@@ -4,10 +4,50 @@
   import DebugVariables from "./DebugVariables.svelte";
 
   const t = $derived(i18n.t.debug);
+  let adding = $state("");
+
+  /** While the program runs there are no values yet: the expressions alone. */
+  const watches = $derived(
+    debug.status === "paused"
+      ? debug.watches
+      : debug.watchExpressions.map((name) => ({
+          handle: `watch/${name}`,
+          key: `watch/${name}`,
+          name,
+          value: "",
+          type: "",
+          expandable: false,
+          changed: false,
+        })),
+  );
+
+  function add(event: KeyboardEvent) {
+    if (event.key === "Enter" && adding.trim()) {
+      debug.addWatch(adding);
+      adding = "";
+    } else if (event.key === "Escape") {
+      adding = "";
+    }
+  }
 </script>
 
 <aside class="panel" aria-label={t.panel}>
   <p class="status" class:crashed={debug.signal} role="status">{statusText()}</p>
+
+  <h2>{t.watches}</h2>
+  <div class="section watches">
+    <DebugVariables variables={watches} onremove={(watch) => debug.removeWatch(watch.name)} />
+    <input
+      class="add"
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder={`+ ${t.addWatch}`}
+      aria-label={t.addWatchLabel}
+      bind:value={adding}
+      onkeydown={add}
+    />
+  </div>
 
   <h2>{t.variables}</h2>
   <div class="section variables">
@@ -80,6 +120,33 @@
     padding: 0;
     overflow-y: auto;
     list-style: none;
+  }
+
+  .watches {
+    flex: 0 1 auto;
+    max-height: 35%;
+  }
+
+  .add {
+    width: calc(100% - 8px);
+    margin: 4px 4px 0;
+    padding: 2px 6px;
+    font: inherit;
+    font-family: var(--font-mono);
+    font-size: var(--debug-text-sm);
+    color: var(--text);
+    background: transparent;
+    border: 1px dashed var(--text-muted);
+    border-radius: var(--radius-control);
+  }
+
+  .add::placeholder {
+    font-family: var(--font);
+    color: var(--text-muted);
+  }
+
+  .add:focus {
+    border-style: solid;
   }
 
   /* The stack follows the variables; either one scrolls when it gets long. */

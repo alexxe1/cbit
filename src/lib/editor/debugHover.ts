@@ -10,7 +10,7 @@ export function setDebugValueProvider(provider: (expression: string) => Promise<
 const EXPRESSION = /[A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*)*/g;
 
 /** The expression under the pointer, up to the name the pointer is on. */
-function expressionAt(view: EditorView, pos: number): { from: number; to: number; text: string } | null {
+export function expressionAt(view: EditorView, pos: number): { from: number; to: number; text: string } | null {
   const line = view.state.doc.lineAt(pos);
   const word = view.state.wordAt(pos);
   if (!word) return null;

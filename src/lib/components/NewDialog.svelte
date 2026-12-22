@@ -257,6 +257,11 @@
     border-radius: var(--radius-panel);
   }
 
+  /* The project's longer hint squeezed its icon. */
+  .option > :global(svg) {
+    flex-shrink: 0;
+  }
+
   .option:hover {
     background: var(--hover);
   }

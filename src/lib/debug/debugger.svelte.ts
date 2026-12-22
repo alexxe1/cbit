@@ -42,6 +42,8 @@ export type Variable = {
   expandable: boolean;
   /** Its value differs from the last pause. */
   changed: boolean;
+  /** A watch gdb couldn't evaluate here, and why. */
+  error?: string;
   /** The same across pauses ("main/notas/[2]"): what tells a change, and what stays expanded. */
   key: string;
 };
@@ -80,6 +82,8 @@ class Debugger {
   frames = $state.raw<Frame[]>([]);
   selectedFrame = $state(0);
   variables = $state.raw<Variable[]>([]);
+  /** The watch expressions, in the order added, with their values at this pause. */
+  watches = $state.raw<Variable[]>([]);
   /** Loaded members and elements, by the parent's handle. */
   children = $state.raw<Record<string, Variable[]>>({});
   /** By key, so an expanded array stays expanded at the next step. */
@@ -193,7 +197,9 @@ class Debugger {
       await invoke("debug_start", { id, dir: parentDir(result.executable) });
       // mi-async lets breakpoints change while the program runs.
       const async = pid === null ? "mi-async on" : "mi-async off";
-      for (const setting of ["confirm off", async, "print pretty off", "debuginfod enabled off"]) {
+      // unwindonsignal: a watch that calls a function which crashes leaves the program where it was.
+      const gdbSettings = ["confirm off", async, "print pretty off", "debuginfod enabled off", "unwindonsignal on"];
+      for (const setting of gdbSettings) {
         await this.trySend(`-gdb-set ${setting}`);
       }
       if (!device && pid === null) await this.trySend("-gdb-set new-console on");
@@ -436,10 +442,83 @@ class Debugger {
     return frames.map((frame) => (frame.path && existing.has(frame.path) ? frame : { ...frame, path: null }));
   }
 
-  /** The selected function's arguments and locals, recreated at every pause. */
+  /** Watches belong to the project (or the single file), across sessions. */
+  private get watchScope(): string | null {
+    return project.current?.root ?? this.target;
+  }
+
+  get watchExpressions(): string[] {
+    const scope = this.watchScope;
+    const stored = scope ? settings.values.watches[scope] : undefined;
+    return Array.isArray(stored) ? stored.filter((item) => typeof item === "string") : [];
+  }
+
+  async addWatch(expression: string) {
+    const text = expression.trim();
+    const scope = this.watchScope;
+    if (!text || !scope || this.watchExpressions.includes(text)) return;
+    await settings.set("watches", { ...settings.values.watches, [scope]: [...this.watchExpressions, text] });
+    if (this.status === "paused") await this.reloadWatches();
+  }
+
+  async removeWatch(expression: string) {
+    const scope = this.watchScope;
+    if (!scope) return;
+    const rest = this.watchExpressions.filter((item) => item !== expression);
+    const watches = { ...settings.values.watches };
+    if (rest.length) watches[scope] = rest;
+    else delete watches[scope];
+    await settings.set("watches", watches);
+    this.watches = this.watches.filter((watch) => watch.name !== expression);
+  }
+
+  private async reloadWatches() {
+    for (const watch of this.watches) if (!watch.error) await this.trySend(`-var-delete ${watch.handle}`);
+    this.watches = await this.createWatches();
+    await this.loadExpanded(this.watches);
+    this.rememberValues();
+  }
+
+  /** Evaluated in the selected function, like the locals: a name means that function's variable. */
+  private async createWatches(): Promise<Variable[]> {
+    const watches: Variable[] = [];
+    for (const expression of this.watchExpressions) {
+      const key = `watch/${expression}`;
+      const created = await this.trySend(`-var-create - * ${quote(expression)}`);
+      // A call to a function without debugging information (strlen) comes back as a void.
+      if (created && created.results.type !== "void") {
+        watches.push(this.toVariable(created.results, expression, key));
+        continue;
+      }
+      if (created) await this.trySend(`-var-delete ${created.results.name}`);
+      const error = await this.whyNot(expression);
+      watches.push({ handle: key, name: expression, value: "", type: "", expandable: false, changed: false, key, error });
+    }
+    return watches;
+  }
+
+  /** -var-create only says it failed; evaluating the expression says why. */
+  private async whyNot(expression: string): Promise<string> {
+    let message = "";
+    try {
+      await this.send(`-data-evaluate-expression ${quote(expression)}`);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    const t = i18n.t.debug;
+    const missing = /^No symbol "(.+)" in current context\.$/.exec(message);
+    if (missing) return format(t.noSymbol, { name: missing[1] });
+    const unknown = /^'(.+)' has unknown return type/.exec(message);
+    if (unknown) return format(t.unknownReturn, { name: unknown[1] });
+    return message || t.cantEvaluateHere;
+  }
+
+  /** The selected function's arguments and locals, and the watches, recreated at every pause. */
   private async loadVariables(frame: Frame | undefined) {
     for (const variable of this.variables) await this.trySend(`-var-delete ${variable.handle}`);
+    for (const watch of this.watches) if (!watch.error) await this.trySend(`-var-delete ${watch.handle}`);
     this.variables = [];
+    this.watches = [];
     this.children = {};
     const list = await this.trySend("-stack-list-variables --no-values");
     // A name declared again in an inner block shows once: gdb would give both the same value.
@@ -451,7 +530,8 @@ class Debugger {
       if (created) variables.push(this.toVariable(created.results, name, `${scope}/${name}`));
     }
     this.variables = variables;
-    await this.loadExpanded(variables);
+    this.watches = await this.createWatches();
+    await this.loadExpanded([...this.watches, ...variables]);
     this.rememberValues();
   }
 
@@ -502,6 +582,7 @@ class Debugger {
       }
     };
     visit(this.variables);
+    visit(this.watches);
   }
 
   /** The program ended or gdb did: clean up, leaving the program's output in the terminal. */
@@ -537,6 +618,7 @@ class Debugger {
     this.target = null;
     this.frames = [];
     this.variables = [];
+    this.watches = [];
     this.children = {};
     this.signal = null;
     this.attaching = this.attached = this.ending = false;

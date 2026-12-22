@@ -1,3 +1,4 @@
+import { expressionAt } from "./debugHover";
 import { tick } from "svelte";
 import { examErrorText } from "$lib/exam/errors";
 import { formatDocument } from "@codemirror/lsp-client";
@@ -220,6 +221,16 @@ class Workspace {
   toggleBreakpointAtCursor() {
     const view = this.editing;
     if (view) toggleBreakpointAt(view, view.state.selection.main.head);
+  }
+
+  /** The selected text, or the expression ("p->sig") at `coords` or the cursor: what Watch adds. */
+  expressionToWatch(coords?: { x: number; y: number }): string | null {
+    const view = this.editing;
+    if (!view) return null;
+    const { main } = view.state.selection;
+    if (!main.empty) return view.state.sliceDoc(main.from, main.to).trim() || null;
+    const pos = (coords && view.posAtCoords(coords)) ?? main.head;
+    return expressionAt(view, pos)?.text ?? null;
   }
 
   /** The line under the cursor in the active file. */

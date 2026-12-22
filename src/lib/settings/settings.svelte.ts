@@ -61,6 +61,8 @@ export type Settings = {
   bottomHeight: number;
   debugWidth: number;
   gradingWidth: number;
+  /** The debugger's watch expressions, by project folder (or single file). */
+  watches: Record<string, string[]>;
 };
 
 export const FORMAT_STYLES = ["Microsoft", "WebKit", "LLVM", "Google", "Mozilla", "GNU"] as const;
@@ -103,6 +105,7 @@ const DEFAULTS: Settings = {
   bottomHeight: PANEL_SIZES.bottomHeight.default,
   debugWidth: PANEL_SIZES.debugWidth.default,
   gradingWidth: PANEL_SIZES.gradingWidth.default,
+  watches: {},
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
