@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { debug, statusText } from "$lib/debug/debugger.svelte";
   import DebugVariables from "./DebugVariables.svelte";
 
   const t = $derived(i18n.t.debug);
   let adding = $state("");
+  let watchList: HTMLElement | undefined = $state();
 
   /** While the program runs there are no values yet: the expressions alone. */
   const watches = $derived(
@@ -21,10 +23,14 @@
         })),
   );
 
-  function add(event: KeyboardEvent) {
+  async function add(event: KeyboardEvent) {
     if (event.key === "Enter" && adding.trim()) {
-      debug.addWatch(adding);
+      const text = adding;
       adding = "";
+      await debug.addWatch(text);
+      // The new one goes last: show it.
+      await tick();
+      watchList?.scrollTo({ top: watchList.scrollHeight });
     } else if (event.key === "Escape") {
       adding = "";
     }
@@ -36,7 +42,7 @@
 
   <h2>{t.watches}</h2>
   <div class="section watches">
-    <div class="watch-list">
+    <div class="watch-list" bind:this={watchList}>
       <DebugVariables variables={watches} onremove={(watch) => debug.removeWatch(watch.name)} />
     </div>
     <input
@@ -129,7 +135,7 @@
     display: flex;
     flex: 0 1 auto;
     flex-direction: column;
-    max-height: 35%;
+    max-height: 50%;
     overflow: hidden;
   }
 

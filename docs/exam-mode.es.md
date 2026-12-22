@@ -256,8 +256,9 @@ forma de recibirlos la elige el docente, y el texto de "Cómo entregar" se la re
 
 > [!IMPORTANT]
 > Si los alumnos defienden el examen en la misma computadora después de entregar, la frase debe
-> escribirse en esa computadora recién cuando **todos** hayan entregado. Hasta ese momento, conviene
-> corregir en la computadora del docente.
+> escribirse en esa computadora recién cuando **todos** hayan entregado. Con la frase, un alumno que
+> todavía no entregó podría editar su registro sin que se note. Hasta ese momento, conviene corregir
+> en la computadora del docente.
 
 ## 7. Corregir las entregas
 
