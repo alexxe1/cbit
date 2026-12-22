@@ -49,7 +49,8 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
       continue;
     }
 
-    const title = /^### (\S+) `(.+)`$/.exec(line);
+    // Some have no name: "### string-literal".
+    const title = /^### (\S+)(?: `(.+)`)?$/.exec(line);
     const returnType = /^→ `(.+)`$/.exec(line);
     const param = /^- `(.+)`$/.exec(line);
     const provided = /^provided by (`.+`)$/.exec(line);
@@ -57,7 +58,8 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
     const size = /^Size: (.+)$/.exec(line);
     const scope = /^\/\/ In (.+)$/.exec(line);
     if (title) {
-      out.push(`### ${kinds[title[1]] ?? title[1]} \`${title[2]}\`` + breakAfter);
+      const name = title[2] === undefined ? "" : ` \`${title[2]}\``;
+      out.push(`### ${kinds[title[1]] ?? title[1]}${name}` + breakAfter);
     } else if (provided) {
       out.push(`${labels.providedBy} ${provided[1]}` + breakAfter);
     } else if (type) {

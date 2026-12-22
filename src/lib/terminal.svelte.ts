@@ -130,6 +130,7 @@ class IntegratedTerminal {
   /** gdb has attached to the paused program (Windows): let it run. */
   async resumeDebugged() {
     await invoke("terminal_resume");
+    this.term?.focus();
   }
 
   /** The program the debugger ran has ended. */
