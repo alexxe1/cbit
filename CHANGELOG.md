@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0
+
+- Exam mode (experimental).
+- PDF, Markdown and image files open in a tab inside cbit. Markdown can still be edited as text.
+- The debugger has watch expressions, above the variables: type one, or right-click in the code and choose Watch. They're kept with the project.
+- On Windows, a portable .zip: cbit and its compiler in one folder, with nothing to install.
+- cbit opens faster.
+- On Windows, the debugger no longer gets stuck now and then when it starts with the program in the Terminal tab.
+- Each tab keeps its scroll position when you switch between tabs.
+- Double-clicking a .cbit file opens it in cbit (Windows), and files dropped on the window open.
+- The integrated terminal takes the keyboard when the debugged program starts, so you can type its input right away.
+
 ## 1.4.0
 
 - The project tree, the bottom panel and the debugger's variables panel can be resized by dragging their edge; double-click it to go back to the original size. cbit remembers the sizes.

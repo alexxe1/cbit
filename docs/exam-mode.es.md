@@ -103,6 +103,11 @@ Examen/
     └── main.c
 ```
 
+Para la carpeta `cbit/`, descarga `cbit_<versión>_x64-portable.zip` (o `x86` en computadoras de
+32 bits) de la [página de descargas](https://github.com/alexxe1/cbit/releases/latest),
+descomprímelo y cámbiale el nombre a la carpeta. Trae su propio compilador: no hace falta instalar
+nada en las computadoras del laboratorio.
+
 El `.cbitexam` también puede ir dentro de la carpeta del proyecto. cbit lo busca en su propia
 carpeta, en la de arriba y en las carpetas que hay ahí (tiene que haber uno solo).
 Con cbit instalado, también se abre con doble clic sobre el `.cbitexam`.
