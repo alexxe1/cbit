@@ -19,7 +19,16 @@ pub fn clear(log_dir: std::path::PathBuf) {
 #[cfg(windows)]
 fn clear_all() -> String {
     use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus};
-    let mut report = format!("Clear: {:?}", Clipboard::Clear().err());
+    // Another program may be holding the clipboard open for a moment.
+    let mut cleared = Clipboard::Clear();
+    for _ in 0..5 {
+        if cleared.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        cleared = Clipboard::Clear();
+    }
+    let mut report = format!("Clear: {:?}", cleared.err());
     // Windows can be slow to let go of the newest item; a few tries.
     for attempt in 1..=3 {
         report += &format!("; #{attempt} ClearHistory: {:?}", Clipboard::ClearHistory());

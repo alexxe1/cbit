@@ -49,7 +49,8 @@ class ProjectState {
   /** Cut or copied in the tree, waiting to be pasted. */
   clipboard = $state.raw<{ path: string; mode: "cut" | "copy" } | null>(null);
 
-  /** Its tabs are about to close (another project opens, or this one closes): the debugger stops. */
+  /** Its tabs are about to close (another project opens, or this one closes): the debugger stops
+   * and the last build is forgotten. */
   onUnload: (() => Promise<void>) | null = null;
   /** A file or folder went to the trash. */
   onRemoved: ((path: string) => Promise<void>) | null = null;

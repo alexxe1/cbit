@@ -61,7 +61,7 @@
       <div class="explain">
         <p>{t.willHappen}</p>
         <ul>
-          <li>{t.closesPrograms}</li>
+          {#if info.closesPrograms}<li>{t.closesPrograms}</li>{/if}
           <li>{t.onlyFolder}</li>
           <li>{t.logged}</li>
           <li>{t.toFinish}</li>

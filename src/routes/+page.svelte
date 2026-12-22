@@ -76,6 +76,12 @@
     else if (!target.closest("input, textarea")) event.preventDefault();
   }
 
+  // On Windows the wheel button starts WebView2's autoscroll, which swallows the click (no closing
+  // tabs with it) and the next one too.
+  function preventAutoscroll(event: MouseEvent) {
+    if (event.button === 1) event.preventDefault();
+  }
+
   /** User themes and languages first, so the saved choice can point at one of them. */
   /** Fades out the loading screen from app.html once the saved theme is applied. */
   function hideLoadingScreen() {
@@ -159,7 +165,12 @@
 </script>
 
 <!-- Files may have been added or removed outside cbit while it was in the background. -->
-<svelte:window onkeydown={handleShortcut} onfocus={() => project.refresh()} oncontextmenu={onContextMenu} />
+<svelte:window
+  onkeydown={handleShortcut}
+  onfocus={() => project.refresh()}
+  oncontextmenu={onContextMenu}
+  onmousedown={preventAutoscroll}
+/>
 
 {#snippet splitter(key: PanelSize, edge: "left" | "right" | "top", label: string)}
   <Splitter

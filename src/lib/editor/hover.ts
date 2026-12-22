@@ -51,8 +51,14 @@ export function formatDoxygen(markdown: string, labels: Labels): string {
     const title = /^### (\S+) `(.+)`$/.exec(line);
     const returnType = /^→ `(.+)`$/.exec(line);
     const param = /^- `(.+)`$/.exec(line);
+    const provided = /^provided by (`.+`)$/.exec(line);
+    const type = /^Type: (`.+`)$/.exec(line);
     if (title) {
       out.push(`### ${kinds[title[1]] ?? title[1]} \`${title[2]}\`` + breakAfter);
+    } else if (provided) {
+      out.push(`${labels.providedBy} ${provided[1]}` + breakAfter);
+    } else if (type) {
+      out.push(`${labels.type}: ${type[1]}` + breakAfter);
     } else if (line === "Parameters:") {
       out.push(`**${labels.parameters}**` + breakAfter);
     } else if (returnType) {

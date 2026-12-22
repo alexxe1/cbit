@@ -106,6 +106,8 @@ class Debugger {
   private attached = false;
   /** Resolves when the stop that attaching adds has come and gone. */
   private drained: (() => void) | null = null;
+  /** That stop came, even after `drained` gave up waiting (slow computers): it needs a continue. */
+  private trapped = false;
   /** Stop has ended the program; what gdb reports about it no longer matters. */
   private ending = false;
   /** The project's folder or the single file being debugged: deleting it ends the session. */
@@ -119,7 +121,10 @@ class Debugger {
     setDebugValueProvider((expression) => this.evaluate(expression));
     // On Windows a program that's running can't be rebuilt, and a rebuilt one wouldn't match.
     build.beforeBuild = () => this.stop();
-    project.onUnload = () => this.stop();
+    project.onUnload = async () => {
+      await this.stop();
+      build.forget();
+    };
     project.onRemoved = async (path) => {
       const paused = this.frames[this.selectedFrame]?.path ?? null;
       if ([this.target, paused].some((file) => file && isWithinPath(file, path))) await this.stop();
@@ -199,16 +204,18 @@ class Debugger {
       if (pid !== null) {
         // Attaching adds a thread that stops the program once more (DbgBreakPoint). It runs and
         // ends while the program is still paused, so it can't cut a step short later.
+        this.trapped = false; // the stop from attaching itself isn't the one
         const drained = new Promise<boolean>((resolve) => {
           this.drained = () => resolve(true);
           setTimeout(() => resolve(false), 1500);
         });
         await this.send("-exec-continue");
-        const stoppedAgain = await drained;
+        await drained;
         this.drained = null;
         await terminal.resumeDebugged();
         this.attaching = false;
-        if (stoppedAgain) await this.send("-exec-continue");
+        if (this.trapped) await this.send("-exec-continue");
+        this.trapped = false;
       } else {
         await this.send("-exec-run");
       }
@@ -376,7 +383,10 @@ class Debugger {
       return;
     }
     if (this.attaching) {
-      if (results["signal-name"] === "SIGTRAP") this.drained?.();
+      if (results["signal-name"] === "SIGTRAP") {
+        this.trapped = true;
+        this.drained?.();
+      }
       return;
     }
     const frames = await this.loadFrames(results.frame);
@@ -520,6 +530,7 @@ class Debugger {
     this.signal = null;
     this.attaching = this.attached = this.ending = false;
     this.drained = null;
+    this.trapped = false;
     this.inserted.clear();
     this.previous.clear();
     workspace.showDebugLine(null);

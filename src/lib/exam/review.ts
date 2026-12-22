@@ -35,7 +35,10 @@ export function finishedEntry(d: Delivery) {
 
 export function studentName(d: Delivery) {
   const f = finishedEntry(d);
-  return f ? `${f.last_name}, ${f.first_name} (${f.id})` : i18n.t.examTools.unknownStudent;
+  // Without the log there's no name: the zip's, which the student also chose, at least tells them apart.
+  return f
+    ? `${f.last_name}, ${f.first_name} (${f.id})`
+    : format(i18n.t.examTools.unknownStudent, { file: d.file.replace(/\.zip$/i, "") });
 }
 
 export function startedAt(d: Delivery) {

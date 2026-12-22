@@ -92,7 +92,10 @@ fn load_for_review(path: &Path) -> Result<Exam, String> {
 fn load_with(path: &Path, needs_project: bool) -> Result<Exam, String> {
     let bytes = fs::read(path).map_err(|_| "exam-unreadable".to_string())?;
     let text = String::from_utf8_lossy(&bytes);
-    let file: ExamFile = toml::from_str(&text).map_err(|e| format!("exam-syntax:{}", e.message()))?;
+    let file: ExamFile = toml::from_str(&text).map_err(|e| {
+        let line = e.span().map_or(1, |span| text.as_bytes()[..span.start.min(text.len())].iter().filter(|&&b| b == b'\n').count() + 1);
+        format!("exam-syntax:{line}:{}", e.message())
+    })?;
     let (start, end) = (parse_time(&file.start)?, parse_time(&file.end)?);
     if end <= start {
         return Err(format!("exam-time:{}", file.end));
@@ -133,6 +136,15 @@ struct Progress {
     code: Option<String>,
     /// File hashes when cbit last closed during the exam, to spot edits made in between.
     files: BTreeMap<String, String>,
+    /// For the finish screen after cbit closed and opened again.
+    #[serde(default)]
+    last_build: Option<LastBuild>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LastBuild {
+    time: String,
+    ok: bool,
 }
 
 fn state_path(app: &AppHandle) -> Option<PathBuf> {
@@ -187,6 +199,9 @@ pub struct ExamInfo {
     delivery_note: String,
     id_label: String,
     show_code: bool,
+    last_build: Option<LastBuild>,
+    /// The watchdog closes other programs (not only simulating, or off).
+    closes_programs: bool,
 }
 
 fn info(exam: &Exam, progress: &Progress) -> ExamInfo {
@@ -214,6 +229,8 @@ fn info(exam: &Exam, progress: &Progress) -> ExamInfo {
         delivery_note: exam.file.delivery_note.clone(),
         id_label: exam.file.id_label.clone(),
         show_code: exam.file.show_code,
+        last_build: progress.last_build.clone(),
+        closes_programs: exam.watchdog == watchdog::Mode::Close,
     }
 }
 
@@ -375,10 +392,13 @@ pub fn exam_quit(path: String) -> Result<(), String> {
 
 /// After each build: a copy of the sources goes in the log.
 #[tauri::command]
-pub fn exam_build(state: State<ExamState>, ok: bool) {
+pub fn exam_build(app: AppHandle, state: State<ExamState>, ok: bool) {
     if let Some(session) = state.0.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         let files = delivery::source_texts(&session.exam.project_dir);
         session.log.write(Event::Build { ok, files });
+        let mut progress = read_progress(&app, &session.exam);
+        progress.last_build = Some(LastBuild { time: chrono::Local::now().naive_local().format("%Y-%m-%d %H:%M:%S").to_string(), ok });
+        write_progress(&app, &session.exam, &progress);
     }
 }
 
@@ -435,6 +455,16 @@ mod tests {
         );
         fs::write(dir.join("Primer parcial.cbitexam"), text).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_syntax_error_says_its_line() {
+        let dir = crate::build::tests::temp_dir("exam-syntax");
+        let path = dir.join("roto.cbitexam");
+        fs::write(&path, "title = \"Parcial\"\nesto no es TOML\n").unwrap();
+        let error = load(&path).err().unwrap();
+        assert!(error.starts_with("exam-syntax:2:"), "{error}");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

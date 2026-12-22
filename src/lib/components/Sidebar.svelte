@@ -18,6 +18,14 @@
     return (file.split(/[\\/]/).pop() ?? file).replace(/\.cbit$/i, "");
   }
 
+  /** Two projects with the same name tell apart by the folder they're in: "pila (01-normal)". */
+  function menuName(file: string, all: string[]) {
+    const name = projectName(file);
+    if (all.filter((other) => projectName(other) === name).length < 2) return name;
+    const folders = file.split(/[\\/]/);
+    return `${name} (${folders.at(-3) ?? ""})`;
+  }
+
   function openProjectMenu(event: MouseEvent) {
     if (settings.examLocked) {
       contextMenu.show(event, [{ label: t.projectSettings, run: () => projectSettings.show() }]);
@@ -25,7 +33,7 @@
     }
     const others = settings.values.recentProjects.filter((file) => !samePath(file, project.current!.file));
     contextMenu.show(event, [
-      ...others.map((file) => ({ label: projectName(file), run: () => project.open(file) })),
+      ...others.map((file) => ({ label: menuName(file, settings.values.recentProjects), run: () => project.open(file) })),
       ...(others.length > 0 ? ["separator" as const] : []),
       { label: t.openProject, run: () => project.openDialog(true) },
       { label: t.newProject, run: () => newDialog.show("project") },

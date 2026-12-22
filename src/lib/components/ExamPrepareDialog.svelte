@@ -64,9 +64,11 @@
     if (open && !dialog.open) {
       created = null;
       error = null;
+      // A new exam each time; how the teacher likes them (ID label, note, code, watchdog) stays.
       idLabel ||= i18n.t.exam.defaultIdLabel;
-      projectDir ||= project.current?.root ?? "";
-      if (!day) suggestStart();
+      projectDir = project.current?.root ?? "";
+      title = "";
+      suggestStart();
       dialog.showModal();
     } else if (!open && dialog.open) dialog.close();
   });

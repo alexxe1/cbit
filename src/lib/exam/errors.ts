@@ -5,5 +5,7 @@ export function examErrorText(error: unknown): string {
   const text = String(error);
   const [code, ...rest] = text.split(":");
   const errors = i18n.t.exam.errors as Record<string, string>;
-  return code in errors ? format(errors[code], { detail: rest.join(":") }) : text;
+  // "exam-syntax:3:expected `=`": the line comes first.
+  const line = code === "exam-syntax" ? (rest.shift() ?? "") : "";
+  return code in errors ? format(errors[code], { detail: rest.join(":"), line }) : text;
 }

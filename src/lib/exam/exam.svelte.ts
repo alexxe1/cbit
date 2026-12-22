@@ -25,6 +25,8 @@ export type ExamInfo = {
   deliveryNote: string;
   idLabel: string;
   showCode: boolean;
+  lastBuild: { time: string; ok: boolean } | null;
+  closesPrograms: boolean;
 };
 
 export type Finished = { zip: string; code: string; finished: string };
@@ -113,6 +115,8 @@ class ExamState {
     await navigator.clipboard?.writeText("").catch(() => {});
     try {
       this.info = await invoke<ExamInfo>("exam_start", { path: this.info.path, lateAllowed: late });
+      const last = this.info.lastBuild;
+      this.lastBuild = last ? { time: parseTime(last.time), ok: last.ok } : null;
     } catch (error) {
       return String(error);
     }

@@ -16,8 +16,14 @@
   let checking = $state(false);
   let error = $state<string | null>(null);
 
+  // Each time empty: the passphrase mustn't stay on a shared computer.
   $effect(() => {
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      original = passphrase = folder = "";
+      paths = [];
+      error = null;
+      dialog.showModal();
+    }
     else if (!open && dialog.open) dialog.close();
   });
 

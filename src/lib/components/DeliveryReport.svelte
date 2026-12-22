@@ -30,7 +30,8 @@
     [
       started ? format(t.started, { time: clock(started) }) : "",
       finished ? format(t.finished, { time: clock(finished.time) }) : t.notFinished,
-      format(t.closedCount, { count: count(d, "closed") + count(d, "would_close") }),
+      format(t.closedCount, { count: count(d, "closed") }),
+      count(d, "would_close") ? format(t.wouldCloseCount, { count: count(d, "would_close") }) : "",
       format(t.buildCount, { count: count(d, "build") }),
     ]
       .filter(Boolean)
@@ -44,7 +45,10 @@
     <span class="mono file">{d.file}</span>
   {/if}
   <span class="checks">
-    <span class:bad={d.exam !== "same"}>{checkMark(d.exam === "same")} {t.examFile}</span>
+    <span class:bad={d.exam !== "same"}>
+      {checkMark(d.exam === "same")}
+      {t.examFile}{d.exam === "different" ? `: ${t.different}` : d.exam === "missing" ? `: ${t.missing}` : ""}
+    </span>
     <span class:bad={d.log !== "ok"}>
       {checkMark(d.log === "ok")}
       {t.log}{d.log === "broken" ? `: ${format(t.logBroken, { count: d.brokenLines })}` : d.log === "missing" ? `: ${t.missing}` : ""}

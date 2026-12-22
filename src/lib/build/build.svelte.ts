@@ -242,6 +242,17 @@ class Build {
     this.popupOpen = hasProblems && settings.values.errorDisplay === "popup";
   }
 
+  /** Another project: its build log and status aren't this one's. */
+  forget() {
+    this.status = "idle";
+    this.durationMs = 0;
+    this.command = "";
+    this.output = "";
+    this.summary = null;
+    this.diagnostics = [];
+    this.popupOpen = false;
+  }
+
   /** For errors that happen before gcc runs (no compiler, wrong file type...). */
   private fail(message: string) {
     this.status = "failed";
