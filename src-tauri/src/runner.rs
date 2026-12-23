@@ -110,6 +110,15 @@ fn is_runner_of(cmd: &[OsString], program: &Path) -> bool {
     cmd.get(1).is_some_and(|arg| arg == RUN_FLAG) && cmd.get(2).is_some_and(runs)
 }
 
+/// On Windows `canonicalize` gives `\\?\C:\...`, while a process reports its file as `C:\...`.
+fn without_verbatim(path: &Path) -> &Path {
+    let text = path.as_os_str().to_str().unwrap_or_default();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if cfg!(windows) && !rest.starts_with("UNC") => Path::new(rest),
+        _ => path,
+    }
+}
+
 struct Running {
     system: System,
     /// The program itself.
@@ -133,7 +142,7 @@ fn find_running(executable: &Path) -> Option<Running> {
     let mut programs = Vec::new();
     let mut runners = Vec::new();
     for (pid, process) in system.processes() {
-        if process.exe() == Some(target.as_path()) {
+        if process.exe().is_some_and(|exe| without_verbatim(exe) == without_verbatim(&target)) {
             programs.push(*pid);
         } else if is_runner_of(process.cmd(), &target) {
             runners.push(*pid);

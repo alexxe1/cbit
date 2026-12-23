@@ -4,7 +4,9 @@
 //!
 //! Output goes to the frontend as `terminal://output` events, keys come back with `terminal_write`.
 
-use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{ChildKiller, MasterPty, PtySize};
+#[cfg(not(windows))]
+use portable_pty::{CommandBuilder, native_pty_system};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -90,16 +92,14 @@ struct Exit {
 /// programs print ("año"). The code page belongs to the console, so setting it first, in the
 /// same console, applies to the program that runs next.
 #[cfg(windows)]
-fn use_utf8(pty: &portable_pty::PtyPair) -> Result<(), String> {
-    let mut chcp = CommandBuilder::new(command_prompt());
-    chcp.args(["/c", "chcp", "65001", ">nul"]);
-    let mut child = pty.slave.spawn_command(chcp).map_err(|e| e.to_string())?;
-    child.wait().map_err(|e| e.to_string())?;
+fn use_utf8(console: &crate::conpty::PseudoConsole, path: Option<&std::ffi::OsStr>) -> std::io::Result<()> {
+    let mut chcp = crate::conpty::quoted(&command_prompt());
+    chcp.push(" /c chcp 65001 >nul");
+    console.spawn(&chcp, None, path, false)?.wait();
     Ok(())
 }
 
-/// The full path of cmd.exe. portable-pty searches PATH as the registry has it, and a PATH saved
-/// as plain text keeps `%SystemRoot%\system32` unexpanded, so a bare "cmd.exe" isn't found.
+/// The full path of cmd.exe, so a broken PATH can't hide it.
 #[cfg(windows)]
 fn command_prompt() -> std::path::PathBuf {
     use std::os::windows::ffi::OsStringExt;
@@ -143,6 +143,7 @@ struct Callbacks<O, E, C> {
 }
 
 /// Starts `executable` in a new pseudo-terminal. Reading and waiting happen on their own threads.
+#[cfg(not(windows))]
 fn spawn<O, E, C>(id: u64, executable: &str, size: PtySize, callbacks: Callbacks<O, E, C>) -> Result<Session, String>
 where
     O: FnMut(&[u8]) + Send + 'static,
@@ -164,9 +165,6 @@ where
         let (code, seconds) = exit_receiver.recv().unwrap_or((None, 0.0));
         exit(code, seconds);
     });
-
-    #[cfg(windows)]
-    use_utf8(&pty)?;
 
     let program = Path::new(executable);
     let mut command = CommandBuilder::new(program);
@@ -194,9 +192,50 @@ where
         writer,
         killer: Some(killer),
         _slave: None,
-        #[cfg(windows)]
-        paused: None,
     })
+}
+
+/// On Windows the program runs in cbit's own pseudo console, as when debugging: portable-pty
+/// declares the console functions with the C calling convention, which crashes 32-bit cbit.
+#[cfg(windows)]
+fn spawn<O, E, C>(id: u64, executable: &str, size: PtySize, callbacks: Callbacks<O, E, C>) -> Result<Session, String>
+where
+    O: FnMut(&[u8]) + Send + 'static,
+    E: FnOnce(Option<u32>, f64) + Send + 'static,
+    C: FnOnce() + Send + 'static,
+{
+    use crate::conpty::{PseudoConsole, quoted};
+
+    let error = |e: std::io::Error| e.to_string();
+    let console = PseudoConsole::new(size).map_err(error)?;
+    let reader = console.try_clone_reader().map_err(|e| e.to_string())?;
+    let writer: SharedWriter = Arc::new(Mutex::new(console.take_writer().map_err(|e| e.to_string())?));
+
+    // As on Unix, reading starts before anything runs (the console waits for its cursor answer).
+    let Callbacks { output, exit, child_exited } = callbacks;
+    let (exit_sender, exit_receiver) = mpsc::channel();
+    let answers = Arc::clone(&writer);
+    std::thread::spawn(move || {
+        read_output(reader, &answers, output);
+        let (code, seconds) = exit_receiver.recv().unwrap_or((None, 0.0));
+        exit(code, seconds);
+    });
+
+    let program = Path::new(executable);
+    let dir = program.parent().map(crate::project::working_dir);
+    let path = crate::toolchain::path_with_chosen(); // the DLLs of the compiler that built it
+    use_utf8(&console, path.as_deref()).map_err(error)?;
+    let process = Arc::new(console.spawn(&quoted(program), dir.as_deref(), path.as_deref(), false).map_err(error)?);
+    let started = Instant::now();
+    let killer = process.killer();
+
+    std::thread::spawn(move || {
+        let code = process.wait();
+        let _ = exit_sender.send((code, started.elapsed().as_secs_f64()));
+        child_exited();
+    });
+
+    Ok(Session { id, master: Box::new(console), writer, killer: Some(Box::new(killer)), _slave: None, paused: None })
 }
 
 /// `id` comes from the frontend, which knows it before the program starts: a short program can
@@ -297,10 +336,7 @@ fn open_paused(app: AppHandle, id: u64, program: &Path, size: PtySize) -> std::i
     let dir = program.parent().map(crate::project::working_dir);
     let path = crate::toolchain::path_with_chosen();
     let (dir, path) = (dir.as_deref(), path.as_deref());
-    // The same UTF-8 code page as Run (see `use_utf8`).
-    let mut chcp = quoted(&command_prompt());
-    chcp.push(" /c chcp 65001 >nul");
-    console.spawn(&chcp, None, path, false)?.wait();
+    use_utf8(&console, path)?;
     let process = Arc::new(console.spawn(&quoted(program), dir, path, true)?);
     let pid = process.pid;
 

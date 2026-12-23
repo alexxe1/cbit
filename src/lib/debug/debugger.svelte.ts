@@ -198,7 +198,8 @@ class Debugger {
       // mi-async lets breakpoints change while the program runs.
       const async = pid === null ? "mi-async on" : "mi-async off";
       // unwindonsignal: a watch that calls a function which crashes leaves the program where it was.
-      const gdbSettings = ["confirm off", async, "print pretty off", "debuginfod enabled off", "unwindonsignal on"];
+      // style: otherwise error messages bring terminal color codes along.
+      const gdbSettings = ["confirm off", async, "print pretty off", "debuginfod enabled off", "unwindonsignal on", "style enabled off"];
       for (const setting of gdbSettings) {
         await this.trySend(`-gdb-set ${setting}`);
       }
