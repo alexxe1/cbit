@@ -1,0 +1,75 @@
+name: Bug report / Reportar un error
+description: Something in cbit doesn't work as it should. / Algo de cbit no funciona como debería.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Spanish. / Se puede escribir en español o en inglés.
+
+        A security problem, such as a way around exam mode, goes in a [private report](https://github.com/alexxe1/cbit/security/advisories/new), not here.
+        Un problema de seguridad, como una forma de saltarse el modo examen, va en un [reporte privado](https://github.com/alexxe1/cbit/security/advisories/new), no aquí.
+  - type: input
+    id: version
+    attributes:
+      label: cbit version / Versión de cbit
+      description: Preferences → About cbit. / Preferencias → Acerca de cbit.
+      placeholder: "1.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System / Sistema
+      options:
+        - Windows 11
+        - Windows 10
+        - Windows (other / otro)
+        - Linux
+        - macOS
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How cbit was installed / Cómo se instaló cbit
+      options:
+        - Installer / Instalador (.exe, .deb, .rpm, .dmg)
+        - Portable .zip
+        - AppImage
+        - Flatpak / Flathub
+        - Built from source / Compilado desde el código
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did / Qué hiciste
+      description: Step by step, so it can be repeated. / Paso a paso, para poder repetirlo.
+      placeholder: |
+        1. Open a project / Abrir un proyecto
+        2. Press F9 / Apretar F9
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected / Qué esperabas
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened / Qué pasó
+      description: Screenshots help a lot. / Una captura ayuda mucho.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: cbit.log (if cbit closed or showed an error / si cbit se cerró o mostró un error)
+      description: |
+        Windows: `%LOCALAPPDATA%\com.alexe1.cbit\logs\cbit.log`
+        Linux: `~/.local/share/com.alexe1.cbit/logs/cbit.log`
+        macOS: `~/Library/Logs/com.alexe1.cbit/cbit.log`
+      render: text

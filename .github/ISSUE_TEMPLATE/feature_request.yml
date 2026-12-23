@@ -1,0 +1,22 @@
+name: Idea / Sugerencia
+description: Something cbit could do. / Algo que cbit podría hacer.
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Spanish. / Se puede escribir en español o en inglés.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do / Qué quieres lograr
+      description: The situation, more than the solution. For example, a class or an exam where something is missing. / La situación, más que la solución. Por ejemplo, una clase o un examen donde falta algo.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How cbit could help / Cómo podría ayudar cbit
+  - type: textarea
+    id: others
+    attributes:
+      label: How other IDEs do it, if you know / Cómo lo hacen otros IDE, si lo sabes
