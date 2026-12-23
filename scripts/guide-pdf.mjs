@@ -14,7 +14,9 @@ md.core.ruler.push("ids", (state) => {
     if (token.type === "heading_open") token.attrSet("id", slug(state.tokens[i + 1].content));
   });
 });
-const src = readFileSync(`${repo}/docs/exam-mode.es.md`, "utf8").replace(/\]\((?!https?:)([^)]+)\)/g, (m, p) => `](${repo}/docs/${p})`);
+const src = readFileSync(`${repo}/docs/exam-mode.es.md`, "utf8").replace(/(!?)\[([^\]]*)\]\((?!https?:|#)([^)]+)\)/g, (m, image, text, p) =>
+  // Pictures go into the PDF; links to other files point to GitHub, since the PDF is shared alone.
+  image ? `![${text}](${repo}/docs/${p})` : `[${text}](https://github.com/alexxe1/cbit/blob/master/docs/${p})`);
 const font = (pkg, file) => `${repo}/node_modules/@fontsource/${pkg}/files/${file}`;
 const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>cbit: modo examen, guía para docentes</title>
 <style>
