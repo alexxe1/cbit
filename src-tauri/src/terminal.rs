@@ -91,11 +91,27 @@ struct Exit {
 /// same console, applies to the program that runs next.
 #[cfg(windows)]
 fn use_utf8(pty: &portable_pty::PtyPair) -> Result<(), String> {
-    let mut chcp = CommandBuilder::new("cmd.exe");
+    let mut chcp = CommandBuilder::new(command_prompt());
     chcp.args(["/c", "chcp", "65001", ">nul"]);
     let mut child = pty.slave.spawn_command(chcp).map_err(|e| e.to_string())?;
     child.wait().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// The full path of cmd.exe. portable-pty searches PATH as the registry has it, and a PATH saved
+/// as plain text keeps `%SystemRoot%\system32` unexpanded, so a bare "cmd.exe" isn't found.
+#[cfg(windows)]
+fn command_prompt() -> std::path::PathBuf {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+
+    let mut buffer = [0u16; 260];
+    // SAFETY: the buffer's length is passed along; the call writes at most that many characters.
+    let length = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+    if length == 0 || length >= buffer.len() {
+        return "cmd.exe".into();
+    }
+    std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length])).join("cmd.exe")
 }
 
 /// Passes the console's output on, answering its cursor requests, until the console closes.
@@ -267,7 +283,6 @@ pub async fn terminal_open(
 #[cfg(windows)]
 fn open_paused(app: AppHandle, id: u64, program: &Path, size: PtySize) -> std::io::Result<(Session, u32)> {
     use crate::conpty::{PseudoConsole, quoted};
-    use std::ffi::OsStr;
 
     let console = PseudoConsole::new(size)?;
     let reader = console.try_clone_reader().map_err(std::io::Error::other)?;
@@ -283,7 +298,9 @@ fn open_paused(app: AppHandle, id: u64, program: &Path, size: PtySize) -> std::i
     let path = crate::toolchain::path_with_chosen();
     let (dir, path) = (dir.as_deref(), path.as_deref());
     // The same UTF-8 code page as Run (see `use_utf8`).
-    console.spawn(OsStr::new("cmd.exe /c chcp 65001 >nul"), None, path, false)?.wait();
+    let mut chcp = quoted(&command_prompt());
+    chcp.push(" /c chcp 65001 >nul");
+    console.spawn(&chcp, None, path, false)?.wait();
     let process = Arc::new(console.spawn(&quoted(program), dir, path, true)?);
     let pid = process.pid;
 
