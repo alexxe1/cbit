@@ -55,7 +55,7 @@ Antes de los pasos concretos, conviene conocer las piezas que intervienen.
 ### El archivo del examen
 
 Es un archivo con extensión `.cbitexam` que cbit crea al preparar el examen, por ejemplo
-`Primer parcial.cbitexam`. Contiene el título, el horario, el nombre de la carpeta del proyecto y
+`Primer_parcial_Pilas.cbitexam`. Contiene el título, el horario, el nombre de la carpeta del proyecto y
 algunas opciones, como qué hacer con los demás programas. Cuando cbit encuentra este archivo, en lugar de abrirse normalmente muestra la pantalla de
 inicio del examen.
 
@@ -118,7 +118,18 @@ vieron, así que ninguno pudo leer ni editar su registro.
 
 Al presionar **Terminar examen**, el alumno escribe su identificación, apellido y nombre, y cbit
 crea un archivo `.zip` en el Escritorio con el nombre `DNI_Apellido_Nombre.zip`. Contiene el
-proyecto, el archivo del examen y el registro. Cómo llega ese archivo al docente (campus virtual,
+proyecto, el archivo del examen y el registro. Por ejemplo:
+
+```
+40123456_Perez_Juan.zip
+├── pila/                           ← el proyecto, como quedó al terminar
+│   ├── pila.cbit
+│   ├── main.c
+│   └── …
+├── Primer_parcial_Pilas.cbitexam   ← el archivo del examen
+└── exam.cbitlog                    ← el registro cifrado
+```
+ Cómo llega ese archivo al docente (campus virtual,
 memoria USB u otro medio) lo decide el docente.
 
 ### El código de entrega
@@ -150,7 +161,18 @@ barra de herramientas) y se elige **Proyecto**.
 
 Dentro de la carpeta del proyecto se pueden agregar la consigna y el material de consulta, por
 ejemplo en una subcarpeta `material/`. Durante el examen, el alumno los abre en una pestaña de cbit,
-sin salir del examen.
+sin salir del examen. Al terminar este paso, la carpeta queda así:
+
+```
+Examen/
+└── pila/                     ← el proyecto
+    ├── pila.cbit             ← la configuración del proyecto
+    ├── main.c
+    ├── pila.c
+    ├── pila.h
+    └── material/
+        └── consigna.pdf      ← la consigna y el material de consulta
+```
 
 La consigna y el código se pueden seguir cambiando después de crear el examen, hasta una hora antes
 del inicio. Desde ese momento, el proyecto solo se abre como examen.
@@ -177,7 +199,14 @@ arriba a la derecha (o con Ctrl+,). En la sección **Exámenes** se presiona **P
 ### Paso 4. Crear el examen y anotar la frase
 
 Al presionar **Crear examen**, cbit guarda el archivo del examen en la carpeta que contiene al
-proyecto (en el ejemplo, dentro de `Examen/`) y muestra la frase.
+proyecto y muestra la frase. El nombre del archivo sale del título del examen:
+
+```
+Examen/
+├── Primer_parcial_Pilas.cbitexam   ← nuevo: el archivo del examen
+└── pila/
+    └── …
+```
 
 ![La ventana Examen listo, con la ubicación del archivo y la frase](images/exam/2-frase.png)
 
@@ -196,12 +225,26 @@ Antes del día del examen, conviene probarlo en una computadora del laboratorio,
 alumno. El examen real no sirve para eso: su botón **Empezar examen** recién se habilita a la hora de
 inicio. Por eso se prepara un **examen de prueba** aparte, con el horario del momento de la prueba:
 
-1. Copiar la carpeta del proyecto a otra carpeta, por ejemplo `Prueba/`. Tiene que estar separada
-   de `Examen/`, porque cbit no abre una carpeta que tenga dos archivos de examen.
-2. Con **Preparar examen**, crear un examen sobre esa copia, con el horario de ahora y con "Solo
-   anotarlos" en Otros programas. Tiene su propia frase, distinta de la del examen real.
-3. Agregar cbit portable a `Prueba/` y copiarla a una computadora del laboratorio (ver la
-   [sección 4](#4-copiar-el-examen-a-las-computadoras)).
+1. Crear una carpeta `Prueba/`, separada de `Examen/`, y copiar adentro la carpeta del proyecto.
+   Tiene que estar separada porque cbit no abre una carpeta que tenga dos archivos de examen.
+2. Con **Preparar examen**, crear un examen sobre esa copia, con el título "Prueba", el horario de
+   ahora y "Solo anotarlos" en Otros programas. Tiene su propia frase, distinta de la del examen
+   real.
+3. Agregar cbit portable a `Prueba/` (ver la [sección 4](#4-copiar-el-examen-a-las-computadoras)) y
+   copiar `Prueba/` a una computadora del laboratorio.
+   En la computadora del docente quedan las dos carpetas, una al lado de la otra:
+
+   ```
+   Documentos/
+   ├── Examen/                       ← el examen real
+   │   ├── Primer_parcial_Pilas.cbitexam
+   │   └── pila/
+   └── Prueba/                       ← el examen de prueba
+       ├── cbit/
+       ├── Prueba.cbitexam
+       └── pila/                     ← copia del proyecto
+   ```
+
 4. En esa computadora, abrir cbit, presionar **Empezar examen**, abrir algún programa, compilar y
    presionar **Terminar examen**.
 5. Corregir esa entrega (ver [Corregir las entregas](#7-corregir-las-entregas)) con la frase de la
@@ -220,11 +263,17 @@ y el archivo del examen. Falta agregarle cbit portable, para que quede así:
 
 ```
 Examen/
-├── cbit/                     ← cbit portable (cbit.exe + compilador)
-├── Primer parcial.cbitexam   ← el archivo del examen
-└── parcial1/                 ← el proyecto
-    ├── parcial1.cbit
-    └── main.c
+├── cbit/                           ← nuevo: cbit portable
+│   ├── cbit.exe
+│   └── toolchain/                  ← el compilador y el depurador
+├── Primer_parcial_Pilas.cbitexam   ← el archivo del examen
+└── pila/                           ← el proyecto
+    ├── pila.cbit
+    ├── main.c
+    ├── pila.c
+    ├── pila.h
+    └── material/
+        └── consigna.pdf
 ```
 
 Para la carpeta `cbit/` se descarga `cbit_<versión>_x64-portable.zip` de la
@@ -240,6 +289,21 @@ examen en la carpeta de arriba.
 
 Cada archivo de examen tiene un solo horario. Si el mismo examen se toma en dos turnos, cada turno
 necesita su propio examen: se prepara uno por turno, cada uno con su carpeta, su horario y su frase.
+Por ejemplo, para un turno mañana y uno tarde, con los títulos "Pilas mañana" y "Pilas tarde":
+
+```
+Documentos/
+├── Examen mañana/
+│   ├── cbit/
+│   ├── Pilas_manana.cbitexam   ← 9:00 a 11:00, con su frase
+│   └── pila/
+└── Examen tarde/
+    ├── cbit/
+    ├── Pilas_tarde.cbitexam    ← 19:00 a 21:00, con otra frase
+    └── pila/
+```
+
+Al corregir, las entregas de cada turno se abren con el archivo del examen de ese turno.
 
 Si la misma computadora se usa en varios turnos, hay que copiar la carpeta de cada turno antes de
 que empiece, en lugar de reutilizar la del turno anterior. Si un alumno abre un examen que ya se
@@ -335,7 +399,21 @@ forma de recibirlos la elige el docente, y el texto de "Cómo entregar" se la re
 4. Escribir la frase del examen.
 5. Elegir una carpeta vacía donde cbit va a descomprimir las entregas.
 
-cbit descomprime cada entrega en su propia subcarpeta y pasa al **modo corrección**.
+cbit descomprime cada entrega en su propia subcarpeta y pasa al **modo corrección**. Por ejemplo, si
+se eligió la carpeta `Correcciones/`:
+
+```
+Correcciones/
+├── Primer_parcial_Pilas.cbitgrade   ← notas, comentarios e informes
+├── 38987654_Gomez_Ana/              ← la entrega de Ana Gómez
+│   ├── pila/
+│   ├── Primer_parcial_Pilas.cbitexam
+│   └── exam.cbitlog
+└── 40123456_Perez_Juan/
+    └── …
+```
+
+Los `.zip` originales no se modifican.
 
 ### El panel de corrección
 
@@ -505,7 +583,7 @@ escribir a mano a partir de la plantilla [`exam-template.cbitexam`](exam-templat
 La clave pública siempre la genera cbit a partir de la frase, así que no se puede elegir una frase
 propia. cbit busca el archivo del examen en su propia carpeta, en la carpeta superior y en las
 subcarpetas de esta, y debe encontrar uno solo. También se le puede pasar la ruta como argumento:
-`cbit.exe "Primer parcial.cbitexam"`.
+`cbit.exe "Primer_parcial_Pilas.cbitexam"`.
 
 Desde una hora antes del inicio hasta el final, y mientras haya un examen empezado y no entregado,
 el proyecto solo se abre como examen, con cualquier cbit, incluso uno instalado. El registro anota
