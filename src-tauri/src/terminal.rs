@@ -93,15 +93,21 @@ struct Exit {
 /// same console, applies to the program that runs next.
 #[cfg(windows)]
 fn use_utf8(console: &crate::conpty::PseudoConsole, path: Option<&std::ffi::OsStr>) -> std::io::Result<()> {
-    let mut chcp = crate::conpty::quoted(&command_prompt());
-    chcp.push(" /c chcp 65001 >nul");
-    console.spawn(&chcp, None, path, false)?.wait();
+    use crate::conpty::quoted;
+
+    // Both by full path: with a broken PATH, chcp isn't found either, and `>nul` hides it.
+    let system = system_folder();
+    let mut line = quoted(&system.join("cmd.exe"));
+    line.push(" /s /c \"");
+    line.push(quoted(&system.join("chcp.com")));
+    line.push(" 65001 >nul\"");
+    console.spawn(&line, None, path, false)?.wait();
     Ok(())
 }
 
-/// The full path of cmd.exe, so a broken PATH can't hide it.
+/// Windows' system32 folder.
 #[cfg(windows)]
-fn command_prompt() -> std::path::PathBuf {
+fn system_folder() -> std::path::PathBuf {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 
@@ -109,9 +115,9 @@ fn command_prompt() -> std::path::PathBuf {
     // SAFETY: the buffer's length is passed along; the call writes at most that many characters.
     let length = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
     if length == 0 || length >= buffer.len() {
-        return "cmd.exe".into();
+        return r"C:\Windows\System32".into();
     }
-    std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length])).join("cmd.exe")
+    std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length]))
 }
 
 /// Passes the console's output on, answering its cursor requests, until the console closes.
@@ -443,7 +449,7 @@ mod tests {
         let source = dir.join("hola.c");
         std::fs::write(
             &source,
-            "#include <stdio.h>\nint main(void) { char n[32]; printf(\"Nombre: \"); scanf(\"%31s\", n); printf(\"Hola %s\\n\", n); return 3; }\n",
+            "#include <stdio.h>\nint main(void) { char n[32]; printf(\"Nombre: \"); scanf(\"%31s\", n); printf(\"Hola %s, feliz año\\n\", n); return 3; }\n",
         )
         .unwrap();
         let program = dir.join("hola");
@@ -476,7 +482,7 @@ mod tests {
         };
         read_until(&mut seen, "Nombre: ");
         send(&session.writer, b"Ana\r").unwrap();
-        read_until(&mut seen, "Hola Ana");
+        read_until(&mut seen, "Hola Ana, feliz año");
         // As terminal_run does: on Windows the output only ends once the session is let go.
         ended.recv_timeout(Duration::from_secs(5)).unwrap();
         if cfg!(windows) {
@@ -485,5 +491,34 @@ mod tests {
         }
         assert_eq!(exit.recv_timeout(Duration::from_secs(5)).unwrap(), Some(3));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Issue 1: a PATH saved as plain text keeps `%SystemRoot%` unexpanded.
+    #[cfg(windows)]
+    #[test]
+    fn the_console_switches_to_utf8_with_a_broken_path() {
+        use crate::conpty::{PseudoConsole, quoted};
+        use std::ffi::OsStr;
+
+        let size = PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 };
+        let console = PseudoConsole::new(size).unwrap();
+        let reader = console.try_clone_reader().unwrap();
+        let writer: SharedWriter = Arc::new(Mutex::new(console.take_writer().unwrap()));
+        let (sender, output) = mpsc::channel::<Vec<u8>>();
+        std::thread::spawn(move || read_output(reader, &writer, |data| {
+            let _ = sender.send(data.to_vec());
+        }));
+
+        let broken = OsStr::new(r"%SystemRoot%\system32;%SystemRoot%");
+        use_utf8(&console, Some(broken)).unwrap();
+        let mut line = quoted(&system_folder().join("chcp.com"));
+        line.push(" ");
+        console.spawn(&line, None, Some(broken), false).unwrap().wait();
+
+        let mut seen = String::new();
+        while !seen.contains("65001") {
+            let chunk = output.recv_timeout(Duration::from_secs(5)).expect("the code page isn't 65001");
+            seen.push_str(&String::from_utf8_lossy(&chunk));
+        }
     }
 }
