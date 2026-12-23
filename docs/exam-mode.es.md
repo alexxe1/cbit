@@ -19,7 +19,7 @@ entregas. No hace falta conocer cbit de antemano.
 
 ## Guía rápida
 
-1. **Descargar.** Bajar cbit de la [página de descargas](https://github.com/alexxe1/cbit/releases/latest).
+1. **Descargar.** Bajar cbit de la [página de cbit](https://cbit-ide.vercel.app/#download).
    Para preparar el examen alcanza con cualquier versión: la instalada o la portable.
 2. **Preparar.** En cbit, abrir Preferencias (el engranaje, arriba a la derecha), ir a Exámenes y
    presionar Preparar examen. cbit crea el archivo del examen y muestra una frase de cinco
@@ -276,9 +276,10 @@ Examen/
         └── consigna.pdf
 ```
 
-Para la carpeta `cbit/` se descarga `cbit_<versión>_x64-portable.zip` de la
-[página de descargas](https://github.com/alexxe1/cbit/releases/latest) (`x86` para computadoras de
-32 bits), se descomprime dentro de `Examen/` y a la carpeta resultante se le pone el nombre `cbit`. La versión portable incluye el
+Para la carpeta `cbit/`, en la sección de descargas de la
+[página de cbit](https://cbit-ide.vercel.app/#download) se elige el **.zip portable** de Windows de
+64 bits (el de 32 bits, solo para computadoras de 32 bits). Se descomprime dentro de `Examen/` y a la
+carpeta resultante se le pone el nombre `cbit`. La versión portable incluye el
 compilador y no requiere instalación ni permisos de administrador.
 
 Esa carpeta se copia completa a cada computadora, por ejemplo al Escritorio o a una carpeta de
