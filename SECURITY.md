@@ -6,8 +6,9 @@ Please don't open a public issue for a security problem. Report it privately on
 [GitHub](https://github.com/alexxe1/cbit/security/advisories/new) instead, in English or Spanish.
 Only the maintainer sees it.
 
-Include the cbit version, the system, and the steps to reproduce it. You'll get an answer within a
-week. Once it's fixed and released, the report can be made public, with credit to you if you want.
+Include the cbit version, the system, and the steps to reproduce it. You'll get an answer as soon as
+possible. Once it's fixed and released, the report can be made public, with credit to you if you
+want.
 
 ## What counts
 
