@@ -1,3 +1,5 @@
+![cbit](images/exam/cbit.svg)
+
 # Modo examen de cbit: guía para docentes
 
 cbit es un entorno para programar en C y C++. Su **modo examen** permite usarlo para tomar exámenes
@@ -52,9 +54,9 @@ Antes de los pasos concretos, conviene conocer las piezas que intervienen.
 
 ### El archivo del examen
 
-Es un archivo con extensión `.cbitexam` que cbit crea al preparar el examen. Contiene el título, el
-horario, el nombre de la carpeta del proyecto y algunas opciones, como qué hacer con los demás
-programas. Cuando cbit encuentra este archivo, en lugar de abrirse normalmente muestra la pantalla de
+Es un archivo con extensión `.cbitexam` que cbit crea al preparar el examen, por ejemplo
+`Primer parcial.cbitexam`. Contiene el título, el horario, el nombre de la carpeta del proyecto y
+algunas opciones, como qué hacer con los demás programas. Cuando cbit encuentra este archivo, en lugar de abrirse normalmente muestra la pantalla de
 inicio del examen.
 
 El docente debe guardar una copia del archivo del examen. Al corregir, cbit compara el que trae cada
@@ -83,6 +85,21 @@ Desde que el alumno empieza hasta que entrega, cbit anota lo que pasa en un arch
 - Los programas que cerró (o que habría cerrado).
 - Cada vez que cbit se cerró y se volvió a abrir, y qué archivos cambiaron mientras estaba cerrado.
 
+Por ejemplo, al corregir, el registro de un alumno puede verse así:
+
+```
+19:02  Empezó el examen
+19:05  Se cerró Google Chrome
+19:31  Compiló con errores        (Ver el código)
+19:34  Compiló sin errores        (Ver el código)
+20:10  cbit se volvió a abrir y el examen continuó
+20:10  Archivos cambiados mientras cbit estaba cerrado: pila.c
+20:52  Entrega de Pérez, Juan (40123456), código N2JB-9ERB-02AB
+```
+
+En este caso, el docente puede ver qué tenía el código a las 19:31 y a las 19:34, y qué cambió en
+`pila.c` entre que cbit se cerró y las 20:10.
+
 Cada línea del registro se guarda **cifrada**: el alumno no puede leerla ni modificarla sin que se
 note. Solo puede leerla quien tenga la frase del examen.
 
@@ -92,6 +109,10 @@ Al preparar el examen, cbit genera una frase de cinco palabras al azar, por ejem
 `cobre lápiz ruina trucha vapor`. Funciona como la llave que abre los registros. cbit no la guarda en
 ningún lugar: si se pierde, los registros de ese examen quedan ilegibles. El docente la escribe solo
 al corregir.
+
+Por ejemplo, el docente prepara el examen el lunes y anota la frase en su cuaderno. El examen es el
+jueves. El viernes, en su casa, abre las entregas en cbit y escribe la frase. Los alumnos nunca la
+vieron, así que ninguno pudo leer ni editar su registro.
 
 ### La entrega
 
@@ -107,6 +128,14 @@ entregado. Si el archivo cambia aunque sea en un carácter, el código cambia. S
 se lleva el archivo y lo entrega más tarde: el docente anota el código al final del examen y, al
 corregir, comprueba que coincida. Si las entregas se suben a un campus virtual que registra la hora
 y no permite reemplazar archivos, el código no es necesario y se puede ocultar.
+
+Por ejemplo, el campus de la materia está caído y los alumnos no pueden subir el `.zip`. Cada alumno
+le muestra al docente el código de su pantalla antes de irse, y el docente lo anota junto a su
+nombre: Juan Pérez, `N2JB-9ERB-02AB`. A la noche, Juan sube el archivo desde su casa. Al corregir,
+cbit calcula el código de ese archivo:
+
+- Si es `N2JB-9ERB-02AB`, el archivo es exactamente el que entregó en el aula.
+- Si es distinto, el archivo cambió después del examen, aunque sea en una sola letra.
 
 ## 2. Preparar el examen
 
