@@ -11,7 +11,7 @@ cbit no corta la conexión a internet: cierra las ventanas de los navegadores, p
 sigue conectada. La supervisión en el aula sigue siendo necesaria.
 
 Esta guía explica cómo preparar un examen, cómo se ve desde el lado del alumno y cómo corregir las
-entregas. No hace falta conocer cbit de antemano.
+entregas. No hace falta conocer cbit de antemano. También está [en inglés](exam-mode.en.md).
 
 > [!IMPORTANT]
 > El modo examen es experimental: todavía se está probando en laboratorios. Se recomienda hacer

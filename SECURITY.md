@@ -20,7 +20,7 @@ want.
   should, or run something when opened.
 
 Exam mode's known limits are described in the
-[teacher guide](docs/exam-mode.es.md#anexo-d-alcance-y-límites) (in Spanish): for example, it
+[teacher guide](docs/exam-mode.en.md#appendix-d-scope-and-limits): for example, it
 can't stop a student's own program from reading files elsewhere on the computer. A report about
 one of those is still welcome if you've found a way to close it.
 
